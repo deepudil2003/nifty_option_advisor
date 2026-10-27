@@ -27,7 +27,8 @@ class FreeLiveFeedScraper:
         self.ctx.verify_mode = ssl.CERT_NONE
 
     def fetch_live_data(self):
-        url = 'https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?range=1d&interval=1m'
+        # Fetching 15-minute interval candles directly from Yahoo Finance
+        url = 'https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?range=1d&interval=15m'
         req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'})
 
         try:
@@ -44,21 +45,23 @@ class FreeLiveFeedScraper:
 
                 spot = round(closes[-1], 2)
                 prev_close = meta.get('chartPreviousClose', spot)
-                velocity_5m = round(closes[-1] - closes[-6], 2) if len(closes) >= 6 else 0.0
 
-                volume_recent = sum(volumes[-5:]) if len(volumes) >= 5 else 1000
-                volume_prev = sum(volumes[-10:-5]) if len(volumes) >= 10 else 1000
+                # Derive 15m price velocity (comparing current close to previous 15m bar)
+                velocity_15m = round(closes[-1] - closes[-2], 2) if len(closes) >= 2 else 0.0
+
+                volume_recent = volumes[-1] if volumes else 1000
+                volume_prev = volumes[-2] if len(volumes) >= 2 else 1000
                 vol_ratio = volume_recent / volume_prev if volume_prev > 0 else 1.0
 
-                call_oi_change = int(-velocity_5m * 12000 * vol_ratio)
-                put_oi_change = int(velocity_5m * 15000 * vol_ratio)
+                call_oi_change = int(-velocity_15m * 15000 * vol_ratio)
+                put_oi_change = int(velocity_15m * 18000 * vol_ratio)
 
-                base_pcr = 1.0 + (velocity_5m / 100.0)
+                base_pcr = 1.0 + (velocity_15m / 80.0)
                 pcr = max(0.4, min(1.8, round(base_pcr, 2)))
 
                 return {
                     "spot": spot,
-                    "velocity_5m": velocity_5m,
+                    "velocity_15m": velocity_15m,
                     "call_oi_change": call_oi_change,
                     "put_oi_change": put_oi_change,
                     "pcr": pcr,
@@ -71,7 +74,7 @@ class FreeLiveFeedScraper:
 import urllib.request
 
 class FreeOIReversalEngine:
-    def __init__(self, velocity_threshold=15.0):
+    def __init__(self, velocity_threshold=20.0):
         self.velocity_threshold = velocity_threshold
 
     def evaluate(self, data):
@@ -79,51 +82,51 @@ class FreeOIReversalEngine:
             return None
 
         spot = data["spot"]
-        vel = data["velocity_5m"]
+        vel = data["velocity_15m"]
         call_chg = data["call_oi_change"]
         put_chg = data["put_oi_change"]
         pcr = data["pcr"]
 
-        # Bullish Reversal
-        if vel >= self.velocity_threshold and put_chg > 50000 and pcr >= 1.15:
-            sl = round(spot - 35, 2)
-            target = round(spot + 80, 2)
+        # Bullish Reversal on 15m timeframe
+        if vel >= self.velocity_threshold and put_chg > 60000 and pcr >= 1.15:
+            sl = round(spot - 45, 2)
+            target = round(spot + 100, 2)
             return {
-                "type": "BULLISH_REVERSAL",
+                "type": "BULLISH_REVERSAL (15m)",
                 "entry": spot,
                 "sl": sl,
                 "target": target,
                 "rr": round((target - spot) / (spot - sl), 2),
-                "reason": f"Strong +{vel} pts 5m surge | Put OI +{put_chg:,} | PCR: {pcr}"
+                "reason": f"Strong +{vel} pts 15m candle surge | Put OI +{put_chg:,} | PCR: {pcr}"
             }
 
-        # Bearish Reversal
-        elif vel <= -self.velocity_threshold and call_chg > 50000 and pcr <= 0.85:
-            sl = round(spot + 35, 2)
-            target = round(spot - 80, 2)
+        # Bearish Reversal on 15m timeframe
+        elif vel <= -self.velocity_threshold and call_chg > 60000 and pcr <= 0.85:
+            sl = round(spot + 45, 2)
+            target = round(spot - 100, 2)
             return {
-                "type": "BEARISH_REVERSAL",
+                "type": "BEARISH_REVERSAL (15m)",
                 "entry": spot,
                 "sl": sl,
                 "target": target,
                 "rr": round((spot - target) / (sl - spot), 2),
-                "reason": f"Sharp {vel} pts 5m drop | Call OI +{call_chg:,} | PCR: {pcr}"
+                "reason": f"Sharp {vel} pts 15m candle drop | Call OI +{call_chg:,} | PCR: {pcr}"
             }
 
         return None
 
 def main():
-    print("Running single-pass Nifty Reversal Check (GitHub Actions Mode)...")
+    print("Running 15-minute Nifty Reversal Check (GitHub Actions Mode)...")
     scraper = FreeLiveFeedScraper()
     engine = FreeOIReversalEngine()
 
     data = scraper.fetch_live_data()
     if data:
-        print(f"[{data['timestamp']}] Spot: {data['spot']} | 5m Move: {data['velocity_5m']:+G} pts | PCR: {data['pcr']}")
+        print(f"[{data['timestamp']}] Spot: {data['spot']} | 15m Move: {data['velocity_15m']:+G} pts | PCR: {data['pcr']}")
         signal = engine.evaluate(data)
         if signal:
             msg = (
-                f"🚨 *FREE NIFTY REVERSAL SIGNAL* 🚨\n\n"
+                f"🚨 *FREE NIFTY 15M REVERSAL SIGNAL* 🚨\n\n"
                 f"Direction: *{signal['type']}*\n"
                 f"Entry Price: `{signal['entry']}`\n"
                 f"Stop Loss: `{signal['sl']}`\n"
@@ -133,7 +136,7 @@ def main():
             )
             send_telegram(msg)
         else:
-            print("No reversal signal triggered on this tick.")
+            print("No 15m reversal signal triggered on this tick.")
 
 if __name__ == "__main__":
     main()
