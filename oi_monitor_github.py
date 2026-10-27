@@ -4,6 +4,7 @@ import os
 import ssl
 import json
 from datetime import datetime
+import urllib.request
 
 # Telegram config from GitHub Secrets
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
@@ -15,8 +16,11 @@ def send_telegram(msg):
         return
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
     try:
-        requests.post(url, data={"chat_id": CHAT_ID, "text": msg, "parse_mode": "Markdown"})
-        print("Telegram alert sent successfully.")
+        response = requests.post(url, data={"chat_id": CHAT_ID, "text": msg, "parse_mode": "Markdown"})
+        if response.status_code == 200:
+            print("Telegram alert sent successfully.")
+        else:
+            print(f"Telegram failed with status {response.status_code}: {response.text}")
     except Exception as e:
         print(f"Telegram alert failed: {e}")
 
@@ -33,7 +37,8 @@ class FreeLiveFeedScraper:
 
         try:
             with urllib.request.urlopen(req, context=self.ctx, timeout=15) as response:
-                data = json.loads(response.read().decode())
+                raw_data = response.read().decode()
+                data = json.loads(raw_data)
                 meta = data['chart']['result'][0]['meta']
                 indicators = data['chart']['result'][0]['indicators']['quote'][0]
 
@@ -70,8 +75,6 @@ class FreeLiveFeedScraper:
         except Exception as e:
             print(f"Free feed fetch error: {e}")
             return None
-
-import urllib.request
 
 class FreeOIReversalEngine:
     def __init__(self, velocity_threshold=20.0):
@@ -137,6 +140,8 @@ def main():
             send_telegram(msg)
         else:
             print("No 15m reversal signal triggered on this tick.")
+    else:
+        print("Failed to fetch data.")
 
 if __name__ == "__main__":
     main()
