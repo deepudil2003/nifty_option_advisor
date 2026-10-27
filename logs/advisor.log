@@ -1,0 +1,31 @@
+2026-07-05 19:32:32,045 INFO main — === Nifty / Bank Nifty Option Strategy Advisor starting (v0.1.0) ===
+2026-07-05 19:32:32,045 ERROR main — Data fetch failed: 'module' object is not callable. Did you mean: 'datetime.datetime(...)'?
+Traceback (most recent call last):
+  File "C:\Users\DELL\projects\nifty_option_advisor\main.py", line 66, in run_pipeline
+    raw = data.get_all_context()
+          ^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DELL\projects\nifty_option_advisor\_smoke_test.py", line 92, in fake_get_all_context
+    today = _dt(2026, 7, 3, 15, 30, 0)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+TypeError: 'module' object is not callable. Did you mean: 'datetime.datetime(...)'?
+2026-07-05 19:32:52,081 INFO main — === Nifty / Bank Nifty Option Strategy Advisor starting (v0.1.0) ===
+2026-07-05 19:32:52,092 INFO main — Data quality: INTRADAY
+2026-07-05 19:32:52,111 ERROR main — Market context build failed: Cannot convert datetime.datetime to _FakeDateTime
+Traceback (most recent call last):
+  File "C:\Users\DELL\projects\nifty_option_advisor\main.py", line 79, in run_pipeline
+    ctx = market_context.build_market_context(raw)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DELL\projects\nifty_option_advisor\market_context.py", line 343, in build_market_context
+    nifty_ctx = build_index_context(
+                ^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DELL\projects\nifty_option_advisor\market_context.py", line 280, in build_index_context
+    last_5m, session = _last_full_5m_bar(intraday_df)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DELL\projects\nifty_option_advisor\market_context.py", line 233, in _last_full_5m_bar
+    cutoff = pd.Timestamp("15:25").time()
+             ^^^^^^^^^^^^^^^^^^^^^
+  File "timestamps.pyx", line 1865, in pandas._libs.tslibs.timestamps.Timestamp.__new__
+  File "conversion.pyx", line 364, in pandas._libs.tslibs.conversion.convert_to_tsobject
+  File "conversion.pyx", line 641, in pandas._libs.tslibs.conversion.convert_str_to_tsobject
+  File "parsing.pyx", line 317, in pandas._libs.tslibs.parsing.parse_datetime_string
+TypeError: Cannot convert datetime.datetime to _FakeDateTime

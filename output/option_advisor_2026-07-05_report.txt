@@ -1,0 +1,60 @@
+==============================================================================
+  Nifty / Bank Nifty Option Strategy Advisor  v0.1.0
+  Run: 2026-07-05T19:35:44   Data: intraday
+==============================================================================
+
+MARKET SNAPSHOT
+------------------------------------------------------------------------------
+  NIFTY:    Symbol: ^NSEI  Spot: 25,288.44  Chg: +0.20%  EMA20/50/200: 25,250/25,239/25,199  RSI14: 42.3  ADX: 30.3  ATR%: 0.50  Trend(d/intra): UP/UP  Candle: DOJI  Expiry: False  Data: INTRADAY (74 bars)
+  BANKNIFTY:Symbol: ^NSEBANK  Spot: 51,872.38  Chg: +0.25%  EMA20/50/200: 51,752/51,751/51,711  RSI14: 39.0  ADX: 16.0  ATR%: 0.28  Trend(d/intra): UP/UP  Candle: DOJI  Expiry: False  Data: INTRADAY (74 bars)
+  INDIAVIX: 11.50  (LOW)
+
+RECOMMENDATIONS FOR NEXT TRADING DAY
+------------------------------------------------------------------------------
+
+[ NIFTY 50 ]
+  Strategy:   Bull Call Spread  (BULLISH)
+  Rationale:  ADX=30.3 trending, VIX=11.5 LOW
+  Expiry:     Weekly expiry 2026-07-09 (Thu)
+  Lot size:   75
+
+  Legs:
+  BUY  CE  25300  ~Rs   93.65   (long)
+  SELL CE  25350  ~Rs   51.50   (short)
+
+  Net:        Debit Rs 42.15/share  (Rs 3,161.25 per lot)
+  Max profit: Rs 7.85/share
+  Max loss:   42.15/share  (Rs 3,161.25 per lot)
+  Capital:    ~Rs 3,161.25 per lot (approx, no brokerage)
+  SL:         Rs 63.23 per share
+  Target:     Rs 46.08 per share
+  Risk:Reward 0.19
+
+[ BANK NIFTY ]
+  Strategy:   Bull Put Spread  (BULLISH)
+  Rationale:  ADX=16.0 not strong enough for debit spread; use credit spread
+  Expiry:     Weekly expiry 2026-07-08 (Wed)
+  Lot size:   30
+
+  Legs:
+  SELL PE  51800  ~Rs   96.45   (short)
+  BUY  PE  51700  ~Rs   52.60   (wing_long)
+
+  Net:        Credit Rs 43.85/share  (Rs 1,315.50 per lot)
+  Max profit: Rs 43.85/share
+  Max loss:   56.15/share  (Rs 1,684.50 per lot)
+  Capital:    ~Rs 1,684.50 per lot (approx, no brokerage)
+  SL:         Rs 131.55 per share
+  Target:     Rs 21.93 per share
+  Risk:Reward 0.78
+
+TOMORROW'S WATCH POINTS
+------------------------------------------------------------------------------
+  - VIX 11.5 is LOW — premiums are cheap; debit spreads are attractive.
+
+DISCLAIMER
+------------------------------------------------------------------------------
+  EDUCATIONAL USE ONLY. NOT INVESTMENT ADVICE. NOT SEBI-REGISTERED RESEARCH.
+  Premiums in this report are ESTIMATES from a documented heuristic, NOT live option-chain quotes. Strike selection is ATM-based and does not consider open interest, IV skew, or liquidity. Always verify strikes and premiums on your broker terminal before placing any order. Trading involves risk of substantial loss. Past performance does not guarantee future results.
+
+==============================================================================
