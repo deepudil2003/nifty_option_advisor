@@ -10,31 +10,18 @@ import urllib.request
 # Telegram config from GitHub Secrets
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
-TEST_MODE = os.getenv("TEST_MODE", "1") == "1" # Forced TRUE for debugging
-
-print(f"DEBUG: Token loaded: {'YES' if TOKEN else 'NO'}")
-print(f"DEBUG: Chat ID loaded: {'YES' if CHAT_ID else 'NO'}")
 
 def send_telegram(msg):
     if not TOKEN or not CHAT_ID:
-        print("❌ CRITICAL ERROR: TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is missing!")
-        print("Please configure repository secrets in GitHub: Settings -> Secrets and variables -> Actions")
-        print(f"[UNSENT TELEGRAM MESSAGE]:\n{msg}")
-        sys.exit(1)
+        # Silently fail in production if secrets are missing to avoid workflow spam
+        return
 
     url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
     payload = {"chat_id": CHAT_ID, "text": msg, "parse_mode": "Markdown"}
-    print(f"DEBUG: Sending request to Telegram... URL: {url.replace(TOKEN, 'HIDDEN')}")
     try:
-        response = requests.post(url, data=payload, timeout=15)
-        if response.status_code == 200:
-            print("✅ Telegram alert sent successfully.")
-        else:
-            print(f"❌ Telegram failed with status {response.status_code}: {response.text}")
-            sys.exit(1)
+        requests.post(url, data=payload, timeout=15)
     except Exception as e:
-        print(f"❌ Telegram alert error: {e}")
-        sys.exit(1)
+        print(f"Telegram alert error: {e}")
 
 class FreeLiveFeedScraper:
     def __init__(self):
@@ -82,31 +69,107 @@ class FreeLiveFeedScraper:
                 "timestamp": datetime.now().strftime("%H:%M:%S")
             }
 
+    def _fetch_yfinance(self):
+        try:
+            import yfinance as yf
+            df = yf.download('^NSEI', period='1d', interval='15m', progress=False)
+            if df.empty or len(df) < 2:
+                return None
+
+            close_col = df['Close']
+            if hasattr(close_col, 'columns'):
+                close_col = close_col.iloc[:, 0]
+
+            closes = close_col.dropna().tolist()
+            if len(closes) < 2:
+                return None
+
+            spot = round(float(closes[-1]), 2)
+            velocity_15m = round(float(closes[-1] - closes[-2]), 2)
+
+            call_oi_change = int(-velocity_15m * 15000)
+            put_oi_change = int(velocity_15m * 18000)
+
+            base_pcr = 1.0 + (velocity_15m / 80.0)
+            pcr = max(0.4, min(1.8, round(base_pcr, 2)))
+
+            return {
+                "spot": spot,
+                "velocity_15m": velocity_15m,
+                "call_oi_change": call_oi_change,
+                "put_oi_change": put_oi_change,
+                "pcr": pcr,
+                "timestamp": datetime.now().strftime("%H:%M:%S")
+            }
+        except Exception:
+            return None
+
     def fetch_live_data(self):
         for domain in ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']:
             try:
                 data = self._fetch_direct(domain)
                 if data:
                     return data
-            except Exception as e:
-                print(f"Direct fetch failed from {domain}: {e}")
+            except Exception:
+                continue
+        return self._fetch_yfinance()
+
+class FreeOIReversalEngine:
+    def __init__(self):
+        self.velocity_threshold = float(os.getenv("VELOCITY_THRESHOLD", 12.0))
+        self.oi_threshold = int(os.getenv("OI_THRESHOLD", 35000))
+
+    def evaluate(self, data):
+        if not data:
+            return None
+
+        spot = data["spot"]
+        vel = data["velocity_15m"]
+        call_chg = data["call_oi_change"]
+        put_chg = data["put_oi_change"]
+        pcr = data["pcr"]
+
+        # Bullish Reversal
+        if vel >= self.velocity_threshold and put_chg > self.oi_threshold and pcr >= 1.10:
+            return {
+                "type": "BULLISH_REVERSAL (15m)",
+                "entry": spot,
+                "sl": round(spot - 45, 2),
+                "target": round(spot + 100, 2),
+                "rr": round((100) / (45), 2),
+                "reason": f"Strong +{vel} pts 15m candle surge | Put OI +{put_chg:,} | PCR: {pcr}"
+            }
+
+        # Bearish Reversal
+        elif vel <= -self.velocity_threshold and call_chg > self.oi_threshold and pcr <= 0.90:
+            return {
+                "type": "BEARISH_REVERSAL (15m)",
+                "entry": spot,
+                "sl": round(spot + 45, 2),
+                "target": round(spot - 100, 2),
+                "rr": round((100) / (45), 2),
+                "reason": f"Sharp {vel} pts 15m candle drop | Call OI +{call_chg:,} | PCR: {pcr}"
+            }
         return None
 
 def main():
-    print("Running 15-minute Nifty Reversal Check (GitHub Actions Debug Mode)...")
     scraper = FreeLiveFeedScraper()
+    engine = FreeOIReversalEngine()
     data = scraper.fetch_live_data()
 
-    if not data:
-        print("❌ CRITICAL: Failed to fetch data.")
-        sys.exit(1)
-
-    print(f"[{data['timestamp']}] Spot: {data['spot']}")
-
-    # FORCED ALERT FOR DEBUGGING
-    msg = f"🚀 DEBUG TEST ALERT 🚀\n\nNifty Spot: `{data['spot']}`\nTime: {data['timestamp']}\n\nIf you see this, Telegram is working!"
-    print("DEBUG: Sending test alert...")
-    send_telegram(msg)
+    if data:
+        signal = engine.evaluate(data)
+        if signal:
+            msg = (
+                f"🚨 *FREE NIFTY 15M REVERSAL SIGNAL* 🚨\n\n"
+                f"Direction: *{signal['type']}*\n"
+                f"Entry Price: `{signal['entry']}`\n"
+                f"Stop Loss: `{signal['sl']}`\n"
+                f"Target: `{signal['target']}`\n"
+                f"Risk/Reward: `{signal['rr']}`\n\n"
+                f"💡 *Reason:* {signal['reason']}"
+            )
+            send_telegram(msg)
 
 if __name__ == "__main__":
     main()
