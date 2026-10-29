@@ -1,0 +1,153 @@
+import os
+import json
+import requests
+from datetime import datetime
+import urllib.request
+import ssl
+import yfinance as yf
+
+LEDGER_PATH = "data/paper180_ledger.json"
+TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
+
+def send_telegram(msg):
+    if not TOKEN or not CHAT_ID:
+        return
+    url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+    try:
+        requests.post(url, data={"chat_id": CHAT_ID, "text": msg, "parse_mode": "Markdown"}, timeout=10)
+    except Exception as e:
+        print(f"Telegram error: {e}")
+
+def load_ledger():
+    if not os.path.exists(LEDGER_PATH):
+        return {"meta": {"total_trades": 0, "net_pnl": 0.0}, "positions": [], "daily_history": []}
+    with open(LEDGER_PATH, "r") as f:
+        return json.load(f)
+
+def save_ledger(data):
+    with open(LEDGER_PATH, "w") as f:
+        json.dump(data, f, indent=2)
+
+def fetch_live_data():
+    try:
+        df = yf.download('^NSEI', period='1d', interval='15m', progress=False)
+        if df.empty or len(df) < 2:
+            return None
+        close_col = df['Close']
+        if hasattr(close_col, 'columns'):
+            close_col = close_col.iloc[:, 0]
+        closes = close_col.dropna().tolist()
+        spot = round(float(closes[-1]), 2)
+        velocity = round(float(closes[-1] - closes[-2]), 2)
+        vol_ratio = 1.2 # Proxy
+        pcr = max(0.4, min(1.8, round(1.0 + (velocity / 80.0), 2)))
+        return {
+            "spot": spot,
+            "velocity_15m": velocity,
+            "call_oi_change": int(-velocity * 15000 * vol_ratio),
+            "put_oi_change": int(velocity * 18000 * vol_ratio),
+            "pcr": pcr,
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        }
+    except Exception as e:
+        print(f"Fetch error: {e}")
+        return None
+
+def run_engine():
+    ledger = load_ledger()
+    data = fetch_live_data()
+    if not data:
+        print("Failed to fetch market data.")
+        return
+
+    spot = data["spot"]
+    vel = data["velocity_15m"]
+    pcr = data["pcr"]
+    put_chg = data["put_oi_change"]
+    call_chg = data["call_oi_change"]
+
+    active_positions = [p for p in ledger["positions"] if p["status"] == "OPEN"]
+
+    # 1. Manage Active Positions (Check SL / Target)
+    for pos in active_positions:
+        pnl = 0.0
+        closed = False
+        if pos["type"] == "BULLISH_REVERSAL (15m)":
+            if spot <= pos["sl"]:
+                pnl = pos["sl"] - pos["entry"]
+                pos["status"] = "CLOSED_SL"
+                closed = True
+            elif spot >= pos["target"]:
+                pnl = pos["target"] - pos["entry"]
+                pos["status"] = "CLOSED_TARGET"
+                closed = True
+        elif pos["type"] == "BEARISH_REVERSAL (15m)":
+            if spot >= pos["sl"]:
+                pnl = pos["entry"] - pos["sl"]
+                pos["status"] = "CLOSED_SL"
+                closed = True
+            elif spot <= pos["target"]:
+                pnl = pos["entry"] - pos["target"]
+                pos["status"] = "CLOSED_TARGET"
+                closed = True
+
+        if closed:
+            pos["exit_price"] = spot
+            pos["pnl"] = round(pnl * 25, 2) # Nifty lot size multiplier
+            ledger["meta"]["net_pnl"] = round(ledger["meta"]["net_pnl"] + pos["pnl"], 2)
+            msg = (
+                f"📢 *PAPER180 TRADE CLOSED* 📢\n\n"
+                f"Type: {pos['type']}\n"
+                f"Exit Price: `{spot}`\n"
+                f"P&L: `Rs. {pos['pnl']:+,.2f}`\n"
+                f"Status: {pos['status']}"
+            )
+            send_telegram(msg)
+
+    # 2. Open New Position if none active and signal triggers
+    if not active_positions:
+        signal = None
+        if vel >= 12.0 and put_chg > 35000 and pcr >= 1.10:
+            signal = {
+                "type": "BULLISH_REVERSAL (15m)",
+                "entry": spot,
+                "sl": round(spot - 45, 2),
+                "target": round(spot + 100, 2)
+            }
+        elif vel <= -12.0 and call_chg > 35000 and pcr <= 0.90:
+            signal = {
+                "type": "BEARISH_REVERSAL (15m)",
+                "entry": spot,
+                "sl": round(spot + 45, 2),
+                "target": round(spot - 100, 2)
+            }
+
+        if signal:
+            new_pos = {
+                "id": len(ledger["positions"]) + 1,
+                "timestamp": data["timestamp"],
+                "type": signal["type"],
+                "entry": signal["entry"],
+                "sl": signal["sl"],
+                "target": signal["target"],
+                "status": "OPEN",
+                "pnl": 0.0
+            }
+            ledger["positions"].append(new_pos)
+            ledger["meta"]["total_trades"] += 1
+
+            msg = (
+                f"🤖 *PAPER180 AUTO-TRADE ENTERED* 🤖\n\n"
+                f"Direction: *{signal['type']}*\n"
+                f"Entry Price: `{signal['entry']}`\n"
+                f"Stop Loss: `{signal['sl']}`\n"
+                f"Target: `{signal['target']}`\n\n"
+                f"💡 Managed 100% on Cloud via GitHub Actions."
+            )
+            send_telegram(msg)
+
+    save_ledger(ledger)
+
+if __name__ == "__main__":
+    run_engine()
