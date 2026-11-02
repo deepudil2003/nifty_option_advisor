@@ -1,7 +1,7 @@
 {
   "meta": {
     "start_date": "2026-10-29",
-    "total_trades": 1,
+    "total_trades": 2,
     "net_pnl": 2500.0
   },
   "positions": [
@@ -15,6 +15,16 @@
       "status": "CLOSED_TARGET",
       "pnl": 2500.0,
       "exit_price": 23440.8
+    },
+    {
+      "id": 2,
+      "timestamp": "2026-11-02 20:31:56",
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 23440.8,
+      "sl": 23395.8,
+      "target": 23540.8,
+      "status": "OPEN",
+      "pnl": 0.0
     }
   ],
   "daily_history": []
