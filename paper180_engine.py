@@ -166,7 +166,7 @@ def run_engine():
 
             msg = (
                 f"🤖 *PAPER180 AUTO-TRADE ENTERED* 🤖\n\n"
-                f"Direction: `{_esc(signal['type'])}`\n"
+                f"Direction: `{_esc(_label(signal['type']))}`\n"
                 f"Entry Price: `{signal['entry']}`\n"
                 f"Stop Loss: `{signal['sl']}`\n"
                 f"Target: `{signal['target']}`\n\n"
