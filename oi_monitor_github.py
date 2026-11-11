@@ -18,6 +18,13 @@ TEST_MODE = os.getenv("TEST_MODE", "0").strip() in ("1", "true", "yes", "on")
 LOOP_SECONDS = int(os.getenv("LOOP_SECONDS", "3300"))
 POLL_INTERVAL = int(os.getenv("POLL_INTERVAL", "60"))
 
+# Index configurations: symbol -> (yahoo_ticker, display_name, lot_size)
+INDEX_CONFIGS = {
+    "NIFTY":   ("%5ENSEI", "NIFTY 50", 75),
+    "BANKNIFTY": ("%5ENSEBANK", "BANK NIFTY", 15),
+    "SENSEX":  ("%5EBSESN", "SENSEX", 10),
+    "MIDCAP":  ("%5ENSEMDCP50", "NIFTY MIDCAP 50", 50),
+}
 
 def send_telegram(msg):
     if not TOKEN or not CHAT_ID:
@@ -51,6 +58,7 @@ def _in_market_window():
     mins = now.hour * 60 + now.minute
     return 9 * 60 <= mins <= 15 * 60 + 30
 
+
 class FreeLiveFeedScraper:
     def __init__(self):
         self.ctx = ssl.create_default_context()
@@ -60,8 +68,8 @@ class FreeLiveFeedScraper:
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
         }
 
-    def _fetch_direct(self, domain):
-        url = f'https://{domain}/v8/finance/chart/%5ENSEI?range=1d&interval=15m'
+    def _fetch_direct(self, domain, ticker):
+        url = f'https://{domain}/v8/finance/chart/{ticker}?range=1d&interval=15m'
         req = urllib.request.Request(url, headers=self.headers)
         with urllib.request.urlopen(req, context=self.ctx, timeout=12) as response:
             raw_data = response.read().decode('utf-8')
@@ -82,6 +90,7 @@ class FreeLiveFeedScraper:
             volume_prev = volumes[-2] if len(volumes) >= 2 else 1000
             vol_ratio = volume_recent / volume_prev if volume_prev > 0 else 1.0
 
+            # OI proxy: velocity * multipliers * vol_ratio
             call_oi_change = int(-velocity_15m * 15000 * vol_ratio)
             put_oi_change = int(velocity_15m * 18000 * vol_ratio)
 
@@ -97,10 +106,10 @@ class FreeLiveFeedScraper:
                 "timestamp": datetime.now().strftime("%H:%M:%S")
             }
 
-    def _fetch_yfinance(self):
+    def _fetch_yfinance(self, ticker):
         try:
             import yfinance as yf
-            df = yf.download('^NSEI', period='5d', interval='15m', progress=False)
+            df = yf.download(ticker, period='5d', interval='15m', progress=False)
             if df.empty or len(df) < 2:
                 return None
 
@@ -132,20 +141,34 @@ class FreeLiveFeedScraper:
         except Exception:
             return None
 
-    def fetch_live_data(self):
-        for domain in ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']:
-            try:
-                data = self._fetch_direct(domain)
-                if data:
-                    return data
-            except Exception:
-                continue
-        return self._fetch_yfinance()
+    def fetch_all(self):
+        """Fetch live data for all configured indices."""
+        results = {}
+        for symbol, (ticker, display_name, lot_size) in INDEX_CONFIGS.items():
+            data = None
+            # Try direct Yahoo chart API first (both domains)
+            for domain in ['query1.finance.yahoo.com', 'query2.finance.yahoo.com']:
+                try:
+                    data = self._fetch_direct(domain, ticker)
+                    if data:
+                        break
+                except Exception:
+                    continue
+            # Fallback to yfinance
+            if not data:
+                data = self._fetch_yfinance(ticker)
+            if data:
+                data["symbol"] = symbol
+                data["display_name"] = display_name
+                data["lot_size"] = lot_size
+                results[symbol] = data
+        return results
+
 
 class FreeOIReversalEngine:
-    def __init__(self):
-        self.velocity_threshold = float(os.getenv("VELOCITY_THRESHOLD", 8.0))
-        self.oi_threshold = int(os.getenv("OI_THRESHOLD", 50000))
+    def __init__(self, velocity_threshold=8.0, oi_threshold=50000):
+        self.velocity_threshold = float(os.getenv("VELOCITY_THRESHOLD", str(velocity_threshold)))
+        self.oi_threshold = int(os.getenv("OI_THRESHOLD", str(oi_threshold)))
 
     def evaluate(self, data):
         if not data:
@@ -156,11 +179,15 @@ class FreeOIReversalEngine:
         call_chg = data["call_oi_change"]
         put_chg = data["put_oi_change"]
         pcr = data["pcr"]
+        symbol = data.get("symbol", "UNKNOWN")
+        display_name = data.get("display_name", symbol)
 
         # Bullish Reversal
         if vel >= self.velocity_threshold and put_chg > self.oi_threshold and pcr >= 1.05:
             return {
                 "type": "BULLISH_REVERSAL (15m)",
+                "symbol": symbol,
+                "display_name": display_name,
                 "entry": spot,
                 "sl": round(spot - 45, 2),
                 "target": round(spot + 100, 2),
@@ -172,6 +199,8 @@ class FreeOIReversalEngine:
         elif vel <= -self.velocity_threshold and call_chg > self.oi_threshold and pcr <= 0.90:
             return {
                 "type": "BEARISH_REVERSAL (15m)",
+                "symbol": symbol,
+                "display_name": display_name,
                 "entry": spot,
                 "sl": round(spot + 45, 2),
                 "target": round(spot - 100, 2),
@@ -180,40 +209,42 @@ class FreeOIReversalEngine:
             }
         return None
 
+
 def main():
     scraper = FreeLiveFeedScraper()
     engine = FreeOIReversalEngine()
 
     start_time = time.time()
-    last_signal_key = None
+    last_signal_keys = {symbol: None for symbol in INDEX_CONFIGS}
     runs = 0
 
     if TEST_MODE:
-        data = scraper.fetch_live_data()
-        spot_str = f"{data['spot']}" if data else "N/A"
-        vel_str = f"{data['velocity_15m']:+g}" if data else "N/A"
+        all_data = scraper.fetch_all()
+        lines = []
+        for symbol, data in all_data.items():
+            lines.append(f"{data['display_name']}: `{data['spot']}` · 15m Vel: `{data['velocity_15m']:+g}`")
         send_telegram(
-            f"🟢 *Nifty Monitor Heartbeat* (Test Mode)\n"
+            f"🟢 *Multi-Index Monitor Heartbeat* (Test Mode)\n"
             f"Time: `{datetime.now().strftime('%H:%M:%S')}`\n"
-            f"Spot: `{spot_str}`  ·  15m Vel: `{vel_str}`\n"
+            f"{chr(10).join(lines)}\n"
             f"Status: Active and scanning intraday ticks."
         )
 
     # Intraday loop: continuous 60s polling during market hours so live signals
     # are never delayed by the 15-minute Actions cron.
     while True:
-        data = scraper.fetch_live_data()
+        all_data = scraper.fetch_all()
         runs += 1
 
-        if data:
+        for symbol, data in all_data.items():
             signal = engine.evaluate(data)
             if signal:
                 # Deduplicate identical signals fired within the same 15m window
-                sig_key = f"{signal['type']}_{data['spot']}"
-                if sig_key != last_signal_key:
-                    last_signal_key = sig_key
+                sig_key = f"{signal['type']}_{symbol}_{data['spot']}"
+                if sig_key != last_signal_keys[symbol]:
+                    last_signal_keys[symbol] = sig_key
                     msg = (
-                        f"🚨 *FREE NIFTY 15M REVERSAL SIGNAL* 🚨\n\n"
+                        f"🚨 *{signal['display_name']} 15M REVERSAL SIGNAL* 🚨\n\n"
                         f"Direction: `{_esc(signal['type'])}`\n"
                         f"Entry Price: `{signal['entry']}`\n"
                         f"Stop Loss: `{signal['sl']}`\n"
@@ -222,7 +253,7 @@ def main():
                         f"💡 *Reason:* {signal['reason']}"
                     )
                     send_telegram(msg)
-                    print(f"SIGNAL FIRED: {signal['type']} @ {signal['entry']}")
+                    print(f"SIGNAL FIRED: {signal['type']} {signal['display_name']} @ {signal['entry']}")
 
         # Break out if single-run mode requested or outside market window
         if os.getenv("ONCE", "0").strip() in ("1", "true") or not _in_market_window():
@@ -233,6 +264,7 @@ def main():
             break
 
         time.sleep(POLL_INTERVAL)
+
 
 if __name__ == "__main__":
     main()
