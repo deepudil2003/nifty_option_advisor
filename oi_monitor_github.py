@@ -138,8 +138,8 @@ class FreeLiveFeedScraper:
 
 class FreeOIReversalEngine:
     def __init__(self):
-        self.velocity_threshold = float(os.getenv("VELOCITY_THRESHOLD", 12.0))
-        self.oi_threshold = int(os.getenv("OI_THRESHOLD", 35000))
+        self.velocity_threshold = float(os.getenv("VELOCITY_THRESHOLD", 8.0))
+        self.oi_threshold = int(os.getenv("OI_THRESHOLD", 50000))
 
     def evaluate(self, data):
         if not data:
@@ -152,7 +152,7 @@ class FreeOIReversalEngine:
         pcr = data["pcr"]
 
         # Bullish Reversal
-        if vel >= self.velocity_threshold and put_chg > self.oi_threshold and pcr >= 1.10:
+        if vel >= self.velocity_threshold and put_chg > self.oi_threshold and pcr >= 1.05:
             return {
                 "type": "BULLISH_REVERSAL (15m)",
                 "entry": spot,

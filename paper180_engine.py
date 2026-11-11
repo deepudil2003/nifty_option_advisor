@@ -123,14 +123,14 @@ def run_engine():
     # 2. Open New Position if none active and signal triggers
     if not active_positions:
         signal = None
-        if vel >= 12.0 and put_chg > 35000 and pcr >= 1.10:
+        if vel >= 8.0 and put_chg > 50000 and pcr >= 1.05:
             signal = {
                 "type": "BULLISH_REVERSAL (15m)",
                 "entry": spot,
                 "sl": round(spot - 45, 2),
                 "target": round(spot + 100, 2)
             }
-        elif vel <= -12.0 and call_chg > 35000 and pcr <= 0.90:
+        elif vel <= -8.0 and call_chg > 1500 and pcr <= 0.90:
             signal = {
                 "type": "BEARISH_REVERSAL (15m)",
                 "entry": spot,
