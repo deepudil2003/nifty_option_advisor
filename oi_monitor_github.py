@@ -42,7 +42,13 @@ def send_telegram(msg):
 def _esc(s):
     """Escape Telegram Markdown special chars so values like BULLISH_REVERSAL
     don't get mangled (underscores are parsed as italic markers)."""
-    return str(s).replace("_", "\\_").replace("*", "\\*").replace("[", "\\[").replace("]", "\\]")
+    return str(s).replace("*", "\\*").replace("[", "\\[").replace("]", "\\]")
+
+def _label(s):
+    """Display-friendly version of a signal type/status: underscores -> spaces.
+    Telegram renders escaped underscores (\\_) with a visible backslash, so the
+    robust fix is to simply not send underscores to Telegram at all."""
+    return str(s).replace("_", " ")
 
 
 def _ist_now():
@@ -259,7 +265,7 @@ def main():
                     last_signal_keys[symbol] = sig_key
                     msg = (
                         f"🚨 *{signal['display_name']} 15M REVERSAL SIGNAL* 🚨\n\n"
-                        f"Direction: `{_esc(signal['type'])}`\n"
+                        f"Direction: `{_esc(_label(signal['type']))}`\n"
                         f"Entry Price: `{signal['entry']}`\n"
                         f"Stop Loss: `{signal['sl']}`\n"
                         f"Target: `{signal['target']}`\n"

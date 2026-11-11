@@ -23,7 +23,13 @@ def send_telegram(msg):
 def _esc(s):
     """Escape Telegram Markdown special chars so values like BULLISH_REVERSAL
     don't get mangled (underscores are parsed as italic markers)."""
-    return str(s).replace("_", "\\_").replace("*", "\\*").replace("[", "\\[").replace("]", "\\]")
+    return str(s).replace("*", "\\*").replace("[", "\\[").replace("]", "\\]")
+
+def _label(s):
+    """Display-friendly version of a signal type/status: underscores -> spaces.
+    Telegram renders escaped underscores (\\_) with a visible backslash, so the
+    robust fix is to simply not send underscores to Telegram at all."""
+    return str(s).replace("_", " ")
 
 def load_ledger():
     if not os.path.exists(LEDGER_PATH):
@@ -113,10 +119,10 @@ def run_engine():
             ledger["meta"]["net_pnl"] = round(ledger["meta"]["net_pnl"] + pos["pnl"], 2)
             msg = (
                 f"📢 *PAPER180 TRADE CLOSED* 📢\n\n"
-                f"Type: `{_esc(pos['type'])}`\n"
+                f"Type: `{_esc(_label(pos['type']))}`\n"
                 f"Exit Price: `{spot}`\n"
                 f"P&L: `Rs. {pos['pnl']:+,.2f}`\n"
-                f"Status: `{_esc(pos['status'])}`"
+                f"Status: `{_esc(_label(pos['status']))}`"
             )
             send_telegram(msg)
         else:
