@@ -70,6 +70,7 @@ def run_engine():
     active_positions = [p for p in ledger["positions"] if p["status"] == "OPEN"]
 
     # 1. Manage Active Positions (Check SL / Target)
+    unrealized = 0.0
     for pos in active_positions:
         pnl = 0.0
         closed = False
@@ -82,6 +83,10 @@ def run_engine():
                 pnl = pos["target"] - pos["entry"]
                 pos["status"] = "CLOSED_TARGET"
                 closed = True
+            else:
+                # Mark-to-market: book the intraday P/L so the dashboard
+                # and daily report never show a flat ₹0 on an open trade.
+                pnl = spot - pos["entry"]
         elif pos["type"] == "BEARISH_REVERSAL (15m)":
             if spot >= pos["sl"]:
                 pnl = pos["entry"] - pos["sl"]
@@ -91,10 +96,14 @@ def run_engine():
                 pnl = pos["entry"] - pos["target"]
                 pos["status"] = "CLOSED_TARGET"
                 closed = True
+            else:
+                pnl = pos["entry"] - spot
+
+        pos["current_price"] = spot
+        pos["pnl"] = round(pnl * 25, 2)  # Nifty lot size multiplier
 
         if closed:
             pos["exit_price"] = spot
-            pos["pnl"] = round(pnl * 25, 2) # Nifty lot size multiplier
             ledger["meta"]["net_pnl"] = round(ledger["meta"]["net_pnl"] + pos["pnl"], 2)
             msg = (
                 f"📢 *PAPER180 TRADE CLOSED* 📢\n\n"
@@ -104,6 +113,12 @@ def run_engine():
                 f"Status: {pos['status']}"
             )
             send_telegram(msg)
+        else:
+            unrealized += pos["pnl"]
+
+    # Expose unrealized MTM so the dashboard/reporter can show it without
+    # polluting net_pnl (which is realized-only).
+    ledger["meta"]["unrealized_pnl"] = round(unrealized, 2)
 
     # 2. Open New Position if none active and signal triggers
     if not active_positions:

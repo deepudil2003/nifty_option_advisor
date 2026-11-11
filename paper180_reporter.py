@@ -34,6 +34,7 @@ def run_reporter():
 
         total_pnl = ledger["meta"]["net_pnl"]
         total_trades = ledger["meta"]["total_trades"]
+        unrealized = ledger["meta"].get("unrealized_pnl", 0.0)
 
         open_pos = [p for p in ledger["positions"] if p["status"] == "OPEN"]
 
@@ -41,7 +42,9 @@ def run_reporter():
             f"📊 *PAPER180 4:00 PM DAILY REPORT* ({today_str}) 📊\n\n"
             f"Total Trades Taken: `{total_trades}`\n"
             f"Active Open Positions: `{len(open_pos)}`\n"
-            f"Rolling Net P&L: `Rs. {total_pnl:+,.2f}`\n\n"
+            f"Realized P&L: `Rs. {total_pnl:+,.2f}`\n"
+            f"Open MTM: `Rs. {unrealized:+,.2f}`\n"
+            f"Total P&L (Realized + MTM): `Rs. {total_pnl + unrealized:+,.2f}`\n\n"
             f"🌐 View live dashboard in repo or desktop shortcut."
         )
         send_telegram(msg)

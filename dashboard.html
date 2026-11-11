@@ -99,14 +99,19 @@
             <div class="card">
                 <h3>Rolling Net P&L</h3>
                 <div class="value" id="net-pnl">Loading...</div>
+                <div class="subtitle" id="net-pnl-sub" style="margin-top:6px;"></div>
             </div>
             <div class="card">
                 <h3>Total Trades</h3>
                 <div class="value" id="total-trades">Loading...</div>
             </div>
             <div class="card">
+                <h3>Open MTM</h3>
+                <div class="value" id="unrealized-pnl">Loading...</div>
+            </div>
+            <div class="card">
                 <h3>Bot Status</h3>
-                <div class="value" style="color: var(--success);">🟢 RUNNING (Cloud)</div>
+                <div class="value" style="color: var(--success);" id="bot-status">🟢 RUNNING (Cloud)</div>
             </div>
         </div>
 
@@ -139,7 +144,16 @@
                 pnlEl.textContent = 'Rs. ' + data.meta.net_pnl.toLocaleString('en-IN', {minimumFractionDigits: 2});
                 pnlEl.className = 'value ' + (data.meta.net_pnl >= 0 ? 'positive' : 'negative');
 
+                const unrealized = data.meta.unrealized_pnl || 0;
+                const pnlSub = document.getElementById('net-pnl-sub');
+                pnlSub.textContent = 'Realized · Open MTM Rs. ' + unrealized.toLocaleString('en-IN', {minimumFractionDigits: 2});
+                pnlSub.style.color = unrealized >= 0 ? 'var(--success)' : 'var(--danger)';
+
                 document.getElementById('total-trades').textContent = data.meta.total_trades;
+
+                const unrealEl = document.getElementById('unrealized-pnl');
+                unrealEl.textContent = 'Rs. ' + unrealized.toLocaleString('en-IN', {minimumFractionDigits: 2});
+                unrealEl.className = 'value ' + (unrealized >= 0 ? 'positive' : 'negative');
 
                 const tbody = document.getElementById('ledger-rows');
                 if (data.positions.length === 0) {

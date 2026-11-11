@@ -12,10 +12,16 @@ on:
         required: false
         type: boolean
         default: true
+      once:
+        description: 'Run single check and exit (for manual debugging)'
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   run-monitor:
     runs-on: ubuntu-latest
+    timeout-minutes: 60  # allow up to ~55 min continuous polling loop
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -30,10 +36,13 @@ jobs:
           python -m pip install --upgrade pip
           pip install requests pandas yfinance
 
-      - name: Run Nifty Reversal Monitor
+      - name: Run Nifty Reversal Monitor (intraday loop)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TEST_MODE: ${{ inputs.test_mode && '1' || '0' }}
+          ONCE: ${{ inputs.once && '1' || '0' }}
+          LOOP_SECONDS: '3300'  # 55 min loop before job exits gracefully
+          POLL_INTERVAL: '60'   # 1 min polling during market hours
         run: |
           python oi_monitor_github.py

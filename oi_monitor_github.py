@@ -10,6 +10,14 @@ import urllib.request
 # Telegram config from GitHub Secrets
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
+TEST_MODE = os.getenv("TEST_MODE", "0").strip() in ("1", "true", "yes", "on")
+
+# How long (seconds) a single GitHub Actions job should keep polling
+# before exiting. GitHub caps jobs at 6h; 55 min leaves headroom for the
+# 15-min scheduler cadence to land the next run cleanly.
+LOOP_SECONDS = int(os.getenv("LOOP_SECONDS", "3300"))
+POLL_INTERVAL = int(os.getenv("POLL_INTERVAL", "60"))
+
 
 def send_telegram(msg):
     if not TOKEN or not CHAT_ID:
@@ -22,6 +30,20 @@ def send_telegram(msg):
         requests.post(url, data=payload, timeout=15)
     except Exception as e:
         print(f"Telegram alert error: {e}")
+
+
+def _ist_now():
+    """Current time in Asia/Kolkata (UTC+5:30)."""
+    return datetime.utcnow() + __import__("timedelta").timedelta(hours=5, minutes=30)
+
+
+def _in_market_window():
+    """True between 09:00 and 15:30 IST, Mon-Fri."""
+    now = _ist_now()
+    if now.weekday() >= 5:
+        return False
+    mins = now.hour * 60 + now.minute
+    return 9 * 60 <= mins <= 15 * 60 + 30
 
 class FreeLiveFeedScraper:
     def __init__(self):
@@ -155,21 +177,56 @@ class FreeOIReversalEngine:
 def main():
     scraper = FreeLiveFeedScraper()
     engine = FreeOIReversalEngine()
-    data = scraper.fetch_live_data()
 
-    if data:
-        signal = engine.evaluate(data)
-        if signal:
-            msg = (
-                f"🚨 *FREE NIFTY 15M REVERSAL SIGNAL* 🚨\n\n"
-                f"Direction: *{signal['type']}*\n"
-                f"Entry Price: `{signal['entry']}`\n"
-                f"Stop Loss: `{signal['sl']}`\n"
-                f"Target: `{signal['target']}`\n"
-                f"Risk/Reward: `{signal['rr']}`\n\n"
-                f"💡 *Reason:* {signal['reason']}"
-            )
-            send_telegram(msg)
+    start_time = time.time()
+    last_signal_key = None
+    runs = 0
+
+    if TEST_MODE:
+        data = scraper.fetch_live_data()
+        spot_str = f"{data['spot']}" if data else "N/A"
+        vel_str = f"{data['velocity_15m']:+g}" if data else "N/A"
+        send_telegram(
+            f"🟢 *Nifty Monitor Heartbeat* (Test Mode)\n"
+            f"Time: `{datetime.now().strftime('%H:%M:%S')}`\n"
+            f"Spot: `{spot_str}`  ·  15m Vel: `{vel_str}`\n"
+            f"Status: Active and scanning intraday ticks."
+        )
+
+    # Intraday loop: continuous 60s polling during market hours so live signals
+    # are never delayed by the 15-minute Actions cron.
+    while True:
+        data = scraper.fetch_live_data()
+        runs += 1
+
+        if data:
+            signal = engine.evaluate(data)
+            if signal:
+                # Deduplicate identical signals fired within the same 15m window
+                sig_key = f"{signal['type']}_{data['spot']}"
+                if sig_key != last_signal_key:
+                    last_signal_key = sig_key
+                    msg = (
+                        f"🚨 *FREE NIFTY 15M REVERSAL SIGNAL* 🚨\n\n"
+                        f"Direction: *{signal['type']}*\n"
+                        f"Entry Price: `{signal['entry']}`\n"
+                        f"Stop Loss: `{signal['sl']}`\n"
+                        f"Target: `{signal['target']}`\n"
+                        f"Risk/Reward: `{signal['rr']}`\n\n"
+                        f"💡 *Reason:* {signal['reason']}"
+                    )
+                    send_telegram(msg)
+                    print(f"SIGNAL FIRED: {signal['type']} @ {signal['entry']}")
+
+        # Break out if single-run mode requested or outside market window
+        if os.getenv("ONCE", "0").strip() in ("1", "true") or not _in_market_window():
+            break
+
+        # Stop before job timeout
+        if time.time() - start_time >= LOOP_SECONDS:
+            break
+
+        time.sleep(POLL_INTERVAL)
 
 if __name__ == "__main__":
     main()
