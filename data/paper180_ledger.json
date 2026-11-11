@@ -15,7 +15,8 @@
       "target": 23153.1,
       "status": "CLOSED_TARGET",
       "pnl": 9692.5,
-      "exit_price": 23440.8
+      "exit_price": 23440.8,
+      "symbol": "NIFTY"
     },
     {
       "id": 2,
@@ -26,7 +27,8 @@
       "target": 23540.8,
       "status": "CLOSED_TARGET",
       "pnl": 9251.25,
-      "exit_price": 23810.85
+      "exit_price": 23810.85,
+      "symbol": "NIFTY"
     },
     {
       "id": 3,
@@ -37,7 +39,8 @@
       "target": 23910.85,
       "status": "CLOSED_TARGET",
       "pnl": 3743.75,
-      "exit_price": 23960.6
+      "exit_price": 23960.6,
+      "symbol": "NIFTY"
     },
     {
       "id": 4,
@@ -48,7 +51,8 @@
       "target": 24060.6,
       "status": "CLOSED_TARGET",
       "pnl": 14400.0,
-      "exit_price": 24536.6
+      "exit_price": 24536.6,
+      "symbol": "NIFTY"
     },
     {
       "id": 5,
@@ -60,7 +64,8 @@
       "status": "CLOSED_TARGET",
       "pnl": 8812.5,
       "current_price": 25382.85,
-      "exit_price": 25382.85
+      "exit_price": 25382.85,
+      "symbol": "NIFTY"
     }
   ],
   "daily_history": [],

@@ -120,6 +120,7 @@
             <thead>
                 <tr>
                     <th>#</th>
+                    <th>Index</th>
                     <th>Timestamp</th>
                     <th>Type</th>
                     <th>Entry</th>
@@ -129,7 +130,7 @@
                 </tr>
             </thead>
             <tbody id="ledger-rows">
-                <tr><td colspan="7" style="text-align: center; color: #94a3b8;">Loading trades from ledger...</td></tr>
+                <tr><td colspan="8" style="text-align: center; color: #94a3b8;">Loading trades from ledger...</td></tr>
             </tbody>
         </table>
     </div>
@@ -157,13 +158,14 @@
 
                 const tbody = document.getElementById('ledger-rows');
                 if (data.positions.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #94a3b8;">No trades recorded yet. Bot is scanning...</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #94a3b8;">No trades recorded yet. Bot is scanning...</td></tr>';
                     return;
                 }
 
                 tbody.innerHTML = data.positions.slice().reverse().map(p => `
                     <tr>
                         <td>${p.id}</td>
+                        <td><b>${p.symbol || 'NIFTY'}</b></td>
                         <td>${p.timestamp}</td>
                         <td><b>${p.type}</b></td>
                         <td>${p.entry}</td>
