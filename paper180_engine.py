@@ -136,7 +136,7 @@ def run_engine():
                 "sl": round(spot - 45, 2),
                 "target": round(spot + 100, 2)
             }
-        elif vel <= -8.0 and call_chg > 1500 and pcr <= 0.90:
+        elif vel <= -8.0 and call_chg > 50000 and pcr <= 0.90:
             signal = {
                 "type": "BEARISH_REVERSAL (15m)",
                 "entry": spot,

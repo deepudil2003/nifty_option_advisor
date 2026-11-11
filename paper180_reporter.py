@@ -18,8 +18,9 @@ def send_telegram(msg):
 
 def run_reporter():
     now = datetime.utcnow()
-    # Check if time is roughly 16:00 IST (10:30 UTC). Allow window between 10:25 and 10:40 UTC.
-    if now.hour == 10 and 25 <= now.minute <= 40:
+    # Check if time is roughly 16:00 IST (10:30 UTC).
+    # Widen to 10:20-10:50 UTC so a delayed :47 cron run still catches the window.
+    if now.hour == 10 and 20 <= now.minute <= 50:
         if not os.path.exists(LEDGER_PATH):
             return
 
