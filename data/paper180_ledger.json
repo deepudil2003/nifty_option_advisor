@@ -9,54 +9,55 @@
     {
       "id": 1,
       "timestamp": "2026-10-30 16:17:29",
+      "symbol": "NIFTY",
       "type": "BULLISH_REVERSAL (15m)",
       "entry": 23053.1,
       "sl": 23008.1,
       "target": 23153.1,
       "status": "CLOSED_TARGET",
       "pnl": 9692.5,
-      "exit_price": 23440.8,
-      "symbol": "NIFTY"
+      "exit_price": 23440.8
     },
     {
       "id": 2,
       "timestamp": "2026-11-02 20:31:56",
+      "symbol": "NIFTY",
       "type": "BULLISH_REVERSAL (15m)",
       "entry": 23440.8,
       "sl": 23395.8,
       "target": 23540.8,
       "status": "CLOSED_TARGET",
       "pnl": 9251.25,
-      "exit_price": 23810.85,
-      "symbol": "NIFTY"
+      "exit_price": 23810.85
     },
     {
       "id": 3,
       "timestamp": "2026-11-03 18:04:40",
+      "symbol": "NIFTY",
       "type": "BULLISH_REVERSAL (15m)",
       "entry": 23810.85,
       "sl": 23765.85,
       "target": 23910.85,
       "status": "CLOSED_TARGET",
       "pnl": 3743.75,
-      "exit_price": 23960.6,
-      "symbol": "NIFTY"
+      "exit_price": 23960.6
     },
     {
       "id": 4,
       "timestamp": "2026-11-04 18:15:45",
+      "symbol": "NIFTY",
       "type": "BULLISH_REVERSAL (15m)",
       "entry": 23960.6,
       "sl": 23915.6,
       "target": 24060.6,
       "status": "CLOSED_TARGET",
       "pnl": 14400.0,
-      "exit_price": 24536.6,
-      "symbol": "NIFTY"
+      "exit_price": 24536.6
     },
     {
       "id": 5,
       "timestamp": "2026-11-06 10:37:48",
+      "symbol": "NIFTY",
       "type": "BULLISH_REVERSAL (15m)",
       "entry": 25030.35,
       "sl": 24985.35,
@@ -64,8 +65,7 @@
       "status": "CLOSED_TARGET",
       "pnl": 8812.5,
       "current_price": 25382.85,
-      "exit_price": 25382.85,
-      "symbol": "NIFTY"
+      "exit_price": 25382.85
     }
   ],
   "daily_history": [],
