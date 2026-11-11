@@ -4,7 +4,7 @@ import os
 import ssl
 import json
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 import urllib.request
 
 # Telegram config from GitHub Secrets
@@ -34,7 +34,7 @@ def send_telegram(msg):
 
 def _ist_now():
     """Current time in Asia/Kolkata (UTC+5:30)."""
-    return datetime.utcnow() + __import__("timedelta").timedelta(hours=5, minutes=30)
+    return datetime.utcnow() + timedelta(hours=5, minutes=30)
 
 
 def _in_market_window():
@@ -94,7 +94,7 @@ class FreeLiveFeedScraper:
     def _fetch_yfinance(self):
         try:
             import yfinance as yf
-            df = yf.download('^NSEI', period='1d', interval='15m', progress=False)
+            df = yf.download('^NSEI', period='5d', interval='15m', progress=False)
             if df.empty or len(df) < 2:
                 return None
 

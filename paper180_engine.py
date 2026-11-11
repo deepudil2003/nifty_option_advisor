@@ -31,7 +31,7 @@ def save_ledger(data):
 
 def fetch_live_data():
     try:
-        df = yf.download('^NSEI', period='1d', interval='15m', progress=False)
+        df = yf.download('^NSEI', period='5d', interval='15m', progress=False)
         if df.empty or len(df) < 2:
             return None
         close_col = df['Close']
