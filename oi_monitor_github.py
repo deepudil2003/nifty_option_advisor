@@ -210,22 +210,36 @@ class FreeOIReversalEngine:
         return None
 
 
+def _status_line(symbol, data):
+    """One-line status for a single index, used by the heartbeat."""
+    if not data:
+        return f"• {_esc(INDEX_CONFIGS[symbol][1])}: `no data`"
+    vel = data["velocity_15m"]
+    near = ""
+    if abs(vel) >= 8.0:
+        near = " ⚡near-signal"
+    return (
+        f"• {_esc(data['display_name'])}: `{data['spot']}` "
+        f"15m `{vel:+g}`{near}"
+    )
+
+
 def main():
     scraper = FreeLiveFeedScraper()
     engine = FreeOIReversalEngine()
 
     start_time = time.time()
     last_signal_keys = {symbol: None for symbol in INDEX_CONFIGS}
+    last_heartbeat = 0.0
+    HEARTBEAT_INTERVAL = 900  # 15 min — guarantees at least one Telegram msg/window
     runs = 0
 
     if TEST_MODE:
         all_data = scraper.fetch_all()
-        lines = []
-        for symbol, data in all_data.items():
-            lines.append(f"{data['display_name']}: `{data['spot']}` · 15m Vel: `{data['velocity_15m']:+g}`")
+        lines = [_status_line(s, d) for s, d in all_data.items()]
         send_telegram(
             f"🟢 *Multi-Index Monitor Heartbeat* (Test Mode)\n"
-            f"Time: `{datetime.now().strftime('%H:%M:%S')}`\n"
+            f"Time: `{datetime.now().strftime('%H:%M:%S')}` IST\n"
             f"{chr(10).join(lines)}\n"
             f"Status: Active and scanning intraday ticks."
         )
@@ -254,6 +268,20 @@ def main():
                     )
                     send_telegram(msg)
                     print(f"SIGNAL FIRED: {signal['type']} {signal['display_name']} @ {signal['entry']}")
+
+        # Periodic heartbeat so the user always receives a message during
+        # market hours — confirms the monitor is alive even when no reversal
+        # triggers. Without this, a silent runner looks like "no signals".
+        now_ts = time.time()
+        if _in_market_window() and now_ts - last_heartbeat >= HEARTBEAT_INTERVAL:
+            last_heartbeat = now_ts
+            lines = [_status_line(s, d) for s, d in all_data.items()]
+            send_telegram(
+                f"🟢 *Multi-Index Monitor Heartbeat*\n"
+                f"Time: `{datetime.now().strftime('%H:%M:%S')}` IST · runs: `{runs}`\n"
+                f"{chr(10).join(lines)}\n"
+                f"Scanning all 4 indices every 60s."
+            )
 
         # Break out if single-run mode requested or outside market window
         if os.getenv("ONCE", "0").strip() in ("1", "true") or not _in_market_window():
