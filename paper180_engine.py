@@ -76,11 +76,11 @@ def run_engine():
         closed = False
         if pos["type"] == "BULLISH_REVERSAL (15m)":
             if spot <= pos["sl"]:
-                pnl = pos["sl"] - pos["entry"]
+                pnl = spot - pos["entry"]
                 pos["status"] = "CLOSED_SL"
                 closed = True
             elif spot >= pos["target"]:
-                pnl = pos["target"] - pos["entry"]
+                pnl = spot - pos["entry"]
                 pos["status"] = "CLOSED_TARGET"
                 closed = True
             else:
@@ -89,11 +89,11 @@ def run_engine():
                 pnl = spot - pos["entry"]
         elif pos["type"] == "BEARISH_REVERSAL (15m)":
             if spot >= pos["sl"]:
-                pnl = pos["entry"] - pos["sl"]
+                pnl = pos["entry"] - spot
                 pos["status"] = "CLOSED_SL"
                 closed = True
             elif spot <= pos["target"]:
-                pnl = pos["entry"] - pos["target"]
+                pnl = pos["entry"] - spot
                 pos["status"] = "CLOSED_TARGET"
                 closed = True
             else:
