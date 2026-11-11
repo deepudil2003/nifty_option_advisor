@@ -2,7 +2,8 @@
   "meta": {
     "start_date": "2026-10-29",
     "total_trades": 5,
-    "net_pnl": 37087.5
+    "net_pnl": 45900.0,
+    "unrealized_pnl": 0.0
   },
   "positions": [
     {
@@ -56,8 +57,10 @@
       "entry": 25030.35,
       "sl": 24985.35,
       "target": 25130.35,
-      "status": "OPEN",
-      "pnl": 0.0
+      "status": "CLOSED_TARGET",
+      "pnl": 8812.5,
+      "current_price": 25382.85,
+      "exit_price": 25382.85
     }
   ],
   "daily_history": [],
