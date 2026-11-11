@@ -32,6 +32,12 @@ def send_telegram(msg):
         print(f"Telegram alert error: {e}")
 
 
+def _esc(s):
+    """Escape Telegram Markdown special chars so values like BULLISH_REVERSAL
+    don't get mangled (underscores are parsed as italic markers)."""
+    return str(s).replace("_", "\\_").replace("*", "\\*").replace("[", "\\[").replace("]", "\\]")
+
+
 def _ist_now():
     """Current time in Asia/Kolkata (UTC+5:30)."""
     return datetime.utcnow() + timedelta(hours=5, minutes=30)
@@ -208,7 +214,7 @@ def main():
                     last_signal_key = sig_key
                     msg = (
                         f"🚨 *FREE NIFTY 15M REVERSAL SIGNAL* 🚨\n\n"
-                        f"Direction: *{signal['type']}*\n"
+                        f"Direction: `{_esc(signal['type'])}`\n"
                         f"Entry Price: `{signal['entry']}`\n"
                         f"Stop Loss: `{signal['sl']}`\n"
                         f"Target: `{signal['target']}`\n"

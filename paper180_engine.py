@@ -19,6 +19,12 @@ def send_telegram(msg):
     except Exception as e:
         print(f"Telegram error: {e}")
 
+
+def _esc(s):
+    """Escape Telegram Markdown special chars so values like BULLISH_REVERSAL
+    don't get mangled (underscores are parsed as italic markers)."""
+    return str(s).replace("_", "\\_").replace("*", "\\*").replace("[", "\\[").replace("]", "\\]")
+
 def load_ledger():
     if not os.path.exists(LEDGER_PATH):
         return {"meta": {"total_trades": 0, "net_pnl": 0.0}, "positions": [], "daily_history": []}
@@ -107,10 +113,10 @@ def run_engine():
             ledger["meta"]["net_pnl"] = round(ledger["meta"]["net_pnl"] + pos["pnl"], 2)
             msg = (
                 f"📢 *PAPER180 TRADE CLOSED* 📢\n\n"
-                f"Type: {pos['type']}\n"
+                f"Type: `{_esc(pos['type'])}`\n"
                 f"Exit Price: `{spot}`\n"
                 f"P&L: `Rs. {pos['pnl']:+,.2f}`\n"
-                f"Status: {pos['status']}"
+                f"Status: `{_esc(pos['status'])}`"
             )
             send_telegram(msg)
         else:
@@ -154,7 +160,7 @@ def run_engine():
 
             msg = (
                 f"🤖 *PAPER180 AUTO-TRADE ENTERED* 🤖\n\n"
-                f"Direction: *{signal['type']}*\n"
+                f"Direction: `{_esc(signal['type'])}`\n"
                 f"Entry Price: `{signal['entry']}`\n"
                 f"Stop Loss: `{signal['sl']}`\n"
                 f"Target: `{signal['target']}`\n\n"
