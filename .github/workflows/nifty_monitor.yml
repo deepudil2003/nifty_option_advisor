@@ -2,9 +2,10 @@ name: Nifty Telegram Reversal Monitor
 
 on:
   schedule:
-    # Staggered cron schedule off exact quarter-hours to prevent GitHub Actions runner delays
-    # Runs every 15 minutes from 09:17 to 15:32 IST (03:47 to 10:02 UTC) Monday to Friday
-    - cron: '2,17,32,47 3-10 * * 1-5'
+    # Single daily trigger at 09:15 IST (03:45 UTC) Monday-Friday.
+    # The job runs continuously until market close (~15:15 IST / 09:45 UTC),
+    # then exits. GitHub Free tier caps jobs at 6h, so we run 6h exact.
+    - cron: '45 3 * * 1-5'
   workflow_dispatch:
     inputs:
       test_mode:
@@ -21,7 +22,7 @@ on:
 jobs:
   run-monitor:
     runs-on: ubuntu-latest
-    timeout-minutes: 60  # allow up to ~55 min continuous polling loop
+    timeout-minutes: 360  # 6 hours — safe for GitHub Free tier (hard limit 6h per job)
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -42,7 +43,8 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TEST_MODE: ${{ inputs.test_mode && '1' || '0' }}
           ONCE: ${{ inputs.once && '1' || '0' }}
-          LOOP_SECONDS: '3300'  # 55 min loop before job exits gracefully
-          POLL_INTERVAL: '60'   # 1 min polling during market hours
+          LOOP_SECONDS: '21600'   # 6 hours exact — matches GitHub Free tier limit
+          POLL_INTERVAL: '60'     # 1 min polling during market hours
+          HEARTBEAT_INTERVAL: '300'  # 5 min heartbeat so Telegram never goes silent
         run: |
           python oi_monitor_github.py

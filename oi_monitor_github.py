@@ -13,10 +13,12 @@ CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 TEST_MODE = os.getenv("TEST_MODE", "0").strip() in ("1", "true", "yes", "on")
 
 # How long (seconds) a single GitHub Actions job should keep polling
-# before exiting. GitHub caps jobs at 6h; 55 min leaves headroom for the
-# 15-min scheduler cadence to land the next run cleanly.
-LOOP_SECONDS = int(os.getenv("LOOP_SECONDS", "3300"))
+# before exiting. GitHub Free tier caps jobs at 6h; 21600 sec = 6h exact.
+LOOP_SECONDS = int(os.getenv("LOOP_SECONDS", "21600"))
 POLL_INTERVAL = int(os.getenv("POLL_INTERVAL", "60"))
+# Heartbeat interval (seconds) — how often to send a "still alive" status to Telegram.
+# Default 300s (5 min) so you always see activity even when no signals fire.
+HEARTBEAT_INTERVAL = int(os.getenv("HEARTBEAT_INTERVAL", "300"))
 
 # Index configurations: symbol -> (yahoo_ticker, display_name, lot_size)
 INDEX_CONFIGS = {
@@ -237,8 +239,8 @@ def main():
     start_time = time.time()
     last_signal_keys = {symbol: None for symbol in INDEX_CONFIGS}
     last_heartbeat = 0.0
-    HEARTBEAT_INTERVAL = 900  # 15 min — guarantees at least one Telegram msg/window
     runs = 0
+    # HEARTBEAT_INTERVAL is now read from env at module level (default 300s)
 
     if TEST_MODE:
         all_data = scraper.fetch_all()
@@ -259,8 +261,11 @@ def main():
         for symbol, data in all_data.items():
             signal = engine.evaluate(data)
             if signal:
-                # Deduplicate identical signals fired within the same 15m window
-                sig_key = f"{signal['type']}_{symbol}_{data['spot']}"
+                # Deduplicate identical signals within the same 15-min time bucket
+                # (prevents re-firing on exact same spot price, but allows re-firing
+                # if price moves to a new 15-min window)
+                bucket = int(time.time() / 900)  # 15-min (900s) bucket
+                sig_key = f"{signal['type']}_{symbol}_{bucket}"
                 if sig_key != last_signal_keys[symbol]:
                     last_signal_keys[symbol] = sig_key
                     msg = (
@@ -286,7 +291,7 @@ def main():
                 f"🟢 *Multi-Index Monitor Heartbeat*\n"
                 f"Time: `{datetime.now().strftime('%H:%M:%S')}` IST · runs: `{runs}`\n"
                 f"{chr(10).join(lines)}\n"
-                f"Scanning all 4 indices every 60s."
+                f"Scanning all 4 indices every {POLL_INTERVAL}s."
             )
 
         # Break out if single-run mode requested or outside market window

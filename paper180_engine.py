@@ -1,8 +1,9 @@
 import os
 import json
 import sys
+import time
 import requests
-from datetime import datetime
+from datetime import datetime, timedelta
 
 # Reuse the live feed + reversal engine from the intraday monitor so both
 # bots share one source of truth for signals and thresholds.
@@ -13,11 +14,18 @@ from oi_monitor_github import (
     INDEX_CONFIGS,
     _esc,
     _label,
+    _ist_now,
+    _in_market_window,
 )
 
 LEDGER_PATH = "data/paper180_ledger.json"
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
+# Polling interval in seconds between engine passes during market hours.
+POLL_INTERVAL = int(os.getenv("POLL_INTERVAL", "60"))
+# How long (seconds) the continuous loop runs before exiting.
+# GitHub Free tier caps jobs at 6h; 21600 sec = 6h exact.
+LOOP_SECONDS = int(os.getenv("LOOP_SECONDS", "21600"))
 
 
 def send_telegram(msg):
@@ -51,11 +59,32 @@ def run_engine():
 
     scraper = FreeLiveFeedScraper()
     engine = FreeOIReversalEngine()
-    all_data = scraper.fetch_all()
-    if not all_data:
-        print("Failed to fetch market data.")
-        return
 
+    start_time = time.time()
+    last_signal_keys = {symbol: None for symbol in INDEX_CONFIGS}
+
+    # Continuous intraday loop: keep re-fetching and re-evaluating during
+    # market hours so entries/exits are never delayed by the 15-min Actions cron.
+    while True:
+        all_data = scraper.fetch_all()
+        if not all_data:
+            print("Failed to fetch market data — retrying next pass.")
+        else:
+            _process_pass(ledger, all_data, engine, last_signal_keys)
+            save_ledger(ledger)
+
+        # Exit once the market closes or the job's time budget is exhausted.
+        if not _in_market_window():
+            print("Market closed — exiting engine loop.")
+            break
+        if time.time() - start_time >= LOOP_SECONDS:
+            print("Loop time budget exhausted — exiting engine loop.")
+            break
+
+        time.sleep(POLL_INTERVAL)
+
+
+def _process_pass(ledger, all_data, engine, last_signal_keys):
     spot_by_symbol = {s: d["spot"] for s, d in all_data.items()}
 
     # Group open positions by index so each index can hold at most one trade.
@@ -132,6 +161,13 @@ def run_engine():
         if not signal:
             continue
 
+        # Deduplicate identical signals within the same 15-min time bucket.
+        bucket = int(time.time() / 900)
+        sig_key = f"{signal['type']}_{symbol}_{bucket}"
+        if sig_key == last_signal_keys[symbol]:
+            continue
+        last_signal_keys[symbol] = sig_key
+
         lot_size = INDEX_CONFIGS[symbol][2]
         display = INDEX_CONFIGS[symbol][1]
         new_pos = {
@@ -159,8 +195,6 @@ def run_engine():
             f"💡 Managed 100% on Cloud via GitHub Actions."
         )
         send_telegram(msg)
-
-    save_ledger(ledger)
 
 
 if __name__ == "__main__":
