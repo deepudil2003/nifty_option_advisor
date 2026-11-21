@@ -26,6 +26,8 @@ POLL_INTERVAL = int(os.getenv("POLL_INTERVAL", "60"))
 # How long (seconds) the continuous loop runs before exiting.
 # GitHub Free tier caps jobs at 6h; 21600 sec = 6h exact.
 LOOP_SECONDS = int(os.getenv("LOOP_SECONDS", "21600"))
+# One poll per GitHub Actions run (the workflow schedules frequent, short runs).
+ONCE = os.getenv("ONCE", "0").strip() in ("1", "true", "yes", "on")
 
 
 def send_telegram(msg):
@@ -61,7 +63,11 @@ def run_engine():
     engine = FreeOIReversalEngine()
 
     start_time = time.time()
-    last_signal_keys = {symbol: None for symbol in INDEX_CONFIGS}
+    # Persisted so a new short poll never re-opens the trade the previous
+    # poll already opened for the same 15-min signal.
+    last_signal_keys = ledger["meta"].setdefault("last_signal_keys", {})
+    for symbol in INDEX_CONFIGS:
+        last_signal_keys.setdefault(symbol, None)
 
     # Continuous intraday loop: keep re-fetching and re-evaluating during
     # market hours so entries/exits are never delayed by the 15-min Actions cron.
@@ -72,6 +78,10 @@ def run_engine():
         else:
             _process_pass(ledger, all_data, engine, last_signal_keys)
             save_ledger(ledger)
+
+        if ONCE:
+            print("ONCE mode - single pass complete.")
+            break
 
         # Exit once the market closes or the job's time budget is exhausted.
         if not _in_market_window():
@@ -164,7 +174,7 @@ def _process_pass(ledger, all_data, engine, last_signal_keys):
         # Deduplicate identical signals within the same 15-min time bucket.
         bucket = int(time.time() / 900)
         sig_key = f"{signal['type']}_{symbol}_{bucket}"
-        if sig_key == last_signal_keys[symbol]:
+        if sig_key == last_signal_keys.get(symbol):
             continue
         last_signal_keys[symbol] = sig_key
 

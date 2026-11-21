@@ -1,54 +1,122 @@
-import time
-import requests
+"""Intraday reversal monitor for NIFTY / BANK NIFTY / SENSEX / MIDCAP 50.
+
+Designed for GitHub Actions, where scheduled triggers routinely fire HOURS
+late (a 09:15 IST cron can start at 17:40 IST). The old design relied on the
+trigger arriving exactly at market open and on a single 6-hour loop, so a late
+start meant the job exited immediately and no signal was ever sent.
+
+This version is a short, repeatable poll:
+  * ONCE=1 (default in CI) -> fetch once, act, exit (cheap, safe to run often).
+  * otherwise              -> continuous loop (local use).
+
+Every poll:
+  * during market hours -> evaluate the 4 indices, send any NEW signal, and
+    send a heartbeat every HEARTBEAT_INTERVAL seconds (30 min) so Telegram is
+    never silent.
+  * after the close on a trading day -> send ONE end-of-day summary with the
+    day's move and every signal that fired today.
+
+State (last fired signal per index, today's signals, heartbeat time, EOD date)
+is persisted in data/monitor_state.json so repeated polls never re-send the
+same signal.
+
+Testing overrides:
+  ONCE=1 / ONCE=0            single pass vs continuous loop
+  TEST_MODE=1                send a heartbeat immediately (manual test)
+  FORCE_WINDOW=1             pretend the market is open (offline testing)
+  FORCE_EOD=1                pretend the session has closed (offline testing)
+"""
+import json
 import os
 import ssl
-import json
 import sys
-from datetime import datetime, timedelta
+import time
+import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta
+
+import requests
+
+try:  # holidays.py is part of the repo; fall back to weekdays only
+    from holidays import is_trading_day
+except Exception:  # pragma: no cover
+    def is_trading_day(d):
+        return d.weekday() < 5
 
 # Telegram config from GitHub Secrets
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 TEST_MODE = os.getenv("TEST_MODE", "0").strip() in ("1", "true", "yes", "on")
+ONCE = os.getenv("ONCE", "0").strip() in ("1", "true", "yes", "on")
+FORCE_WINDOW = os.getenv("FORCE_WINDOW", "0").strip() in ("1", "true", "yes", "on")
+FORCE_EOD = os.getenv("FORCE_EOD", "0").strip() in ("1", "true", "yes", "on")
 
 # How long (seconds) a single GitHub Actions job should keep polling
 # before exiting. GitHub Free tier caps jobs at 6h; 21600 sec = 6h exact.
 LOOP_SECONDS = int(os.getenv("LOOP_SECONDS", "21600"))
 POLL_INTERVAL = int(os.getenv("POLL_INTERVAL", "60"))
-# Heartbeat interval (seconds) — how often to send a "still alive" status to Telegram.
-# Default 300s (5 min) so you always see activity even when no signals fire.
-HEARTBEAT_INTERVAL = int(os.getenv("HEARTBEAT_INTERVAL", "300"))
+# Heartbeat interval (seconds) - how often to send a "still alive" status to
+# Telegram. Default 1800s (30 min): enough to prove the monitor is running
+# without spamming the chat on every short poll.
+HEARTBEAT_INTERVAL = int(os.getenv("HEARTBEAT_INTERVAL", "1800"))
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STATE_PATH = os.getenv("MONITOR_STATE_PATH", os.path.join(HERE, "data", "monitor_state.json"))
 
 # Index configurations: symbol -> (yahoo_ticker, display_name, lot_size)
 INDEX_CONFIGS = {
-    "NIFTY":   ("%5ENSEI", "NIFTY 50", 75),
-    "BANKNIFTY": ("%5ENSEBANK", "BANK NIFTY", 15),
-    "SENSEX":  ("%5EBSESN", "SENSEX", 10),
-    "MIDCAP":  ("%5ENSEMDCP50", "NIFTY MIDCAP 50", 50),
+    "NIFTY": ("^NSEI", "NIFTY 50", 75),
+    "BANKNIFTY": ("^NSEBANK", "BANK NIFTY", 15),
+    "SENSEX": ("^BSESN", "SENSEX", 10),
+    "MIDCAP": ("^NSEMDCP50", "NIFTY MIDCAP 50", 50),
 }
 
-def send_telegram(msg):
-    if not TOKEN or not CHAT_ID:
-        # Silently fail in production if secrets are missing to avoid workflow spam
-        return
 
-    url = f"https://api.telegram.org/bot{TOKEN}/sendMessage"
+def _safe_print(text):
+    """Print without crashing on consoles that cannot encode emoji (Windows)."""
+    try:
+        print(text)
+    except UnicodeEncodeError:
+        print(text.encode("ascii", "replace").decode("ascii"))
+
+
+def send_telegram(msg):
+    """Send a Markdown message. Returns True when Telegram accepted it."""
+    if not TOKEN or not CHAT_ID:
+        print("Telegram not configured (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID missing).")
+        _safe_print(msg)
+        return False
+    url = "https://api.telegram.org/bot%s/sendMessage" % TOKEN
     payload = {"chat_id": CHAT_ID, "text": msg, "parse_mode": "Markdown"}
     try:
-        requests.post(url, data=payload, timeout=15)
+        r = requests.post(url, data=payload, timeout=15)
+        if r.status_code != 200:
+            # Retry once without Markdown so a formatting quirk never swallows
+            # an alert.
+            print("Telegram HTTP %s: %s - retrying plain" % (r.status_code, r.text[:200]))
+            r = requests.post(
+                url,
+                data={"chat_id": CHAT_ID,
+                      "text": msg.replace("`", "").replace("*", "")},
+                timeout=15,
+            )
+        _safe_print("Telegram sent (%s)." % r.status_code)
+        return r.status_code == 200
     except Exception as e:
-        print(f"Telegram alert error: {e}")
+        print("Telegram alert error: %s" % e)
+        return False
 
 
 def _esc(s):
     """Escape Telegram Markdown special chars so values like BULLISH_REVERSAL
     don't get mangled (underscores are parsed as italic markers)."""
-    return str(s).replace("*", "\\*").replace("[", "\\[").replace("]", "\\]")
+    bs = chr(92)
+    return str(s).replace("*", bs + "*").replace("[", bs + "[").replace("]", bs + "]")
+
 
 def _label(s):
     """Display-friendly version of a signal type/status: underscores -> spaces.
-    Telegram renders escaped underscores (\\_) with a visible backslash, so the
+    Telegram renders escaped underscores with a visible backslash, so the
     robust fix is to simply not send underscores to Telegram at all."""
     return str(s).replace("_", " ")
 
@@ -59,14 +127,62 @@ def _ist_now():
 
 
 def _in_market_window():
-    """True between 09:00 and 15:30 IST, Mon-Fri."""
+    """True between 09:00 and 15:30 IST, Mon-Fri (FORCE_WINDOW for tests)."""
+    if FORCE_WINDOW:
+        return True
     now = _ist_now()
-    if now.weekday() >= 5:
+    if now.weekday() >= 5 or not is_trading_day(now.date()):
         return False
     mins = now.hour * 60 + now.minute
     return 9 * 60 <= mins <= 15 * 60 + 30
 
 
+def _eod_due(state, now):
+    """True once per trading day, after the session has closed."""
+    if FORCE_EOD:
+        return state.get("eod_date") != now.date().isoformat()
+    if now.weekday() >= 5 or not is_trading_day(now.date()):
+        return False
+    if now.hour * 60 + now.minute < 15 * 60 + 35:
+        return False
+    return state.get("eod_date") != now.date().isoformat()
+
+
+# --------------------------------------------------------------------------- #
+# State (persisted so short polls never repeat themselves)
+# --------------------------------------------------------------------------- #
+def load_state():
+    try:
+        with open(STATE_PATH, "r") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def save_state(state):
+    try:
+        os.makedirs(os.path.dirname(STATE_PATH), exist_ok=True)
+        with open(STATE_PATH, "w") as f:
+            json.dump(state, f, indent=2)
+    except Exception as e:
+        print("Could not save state: %s" % e)
+
+
+def fresh_state_if_new_day(state, today):
+    if state.get("date") == today:
+        return state
+    return {
+        "date": today,
+        "last_signal": {},
+        "signals_today": [],
+        "last_heartbeat_ts": 0.0,
+        "eod_date": state.get("eod_date"),
+    }
+
+
+# --------------------------------------------------------------------------- #
+# Data feed
+# --------------------------------------------------------------------------- #
 class FreeLiveFeedScraper:
     def __init__(self):
         self.ctx = ssl.create_default_context()
@@ -77,26 +193,39 @@ class FreeLiveFeedScraper:
         }
 
     def _fetch_direct(self, domain, ticker):
-        url = f'https://{domain}/v8/finance/chart/{ticker}?range=1d&interval=15m'
+        quoted = urllib.parse.quote(ticker, safe="")
+        url = 'https://%s/v8/finance/chart/%s?range=1d&interval=15m' % (domain, quoted)
         req = urllib.request.Request(url, headers=self.headers)
         with urllib.request.urlopen(req, context=self.ctx, timeout=12) as response:
             raw_data = response.read().decode('utf-8')
             data = json.loads(raw_data)
-            meta = data['chart']['result'][0]['meta']
-            indicators = data['chart']['result'][0]['indicators']['quote'][0]
+            result = data['chart']['result'][0]
+            meta = result.get('meta', {})
+            quote = result['indicators']['quote'][0]
 
-            closes = [c for c in indicators['close'] if c is not None]
-            volumes = [v for v in indicators['volume'] if v is not None]
+            closes = [c for c in quote['close'] if c is not None]
+            volumes = [v for v in (quote.get('volume') or []) if v is not None]
 
             if not closes:
                 return None
 
-            spot = round(closes[-1], 2)
+            # Yahoo appends a filler bar that repeats the previous close (seen
+            # outside market hours, and sometimes for the in-progress bar).
+            # Left in place it makes the 15m velocity look like exactly 0 and
+            # suppresses every signal, so trim repeated tail values first.
+            while len(closes) >= 2 and closes[-1] == closes[-2]:
+                closes.pop()
+
+            spot = round(meta.get('regularMarketPrice') or closes[-1], 2)
             velocity_15m = round(closes[-1] - closes[-2], 2) if len(closes) >= 2 else 0.0
 
             volume_recent = volumes[-1] if volumes else 1000
             volume_prev = volumes[-2] if len(volumes) >= 2 else 1000
             vol_ratio = volume_recent / volume_prev if volume_prev > 0 else 1.0
+
+            prev_close = meta.get('chartPreviousClose') or meta.get('previousClose')
+            if prev_close is None and len(closes) >= 2:
+                prev_close = closes[-2]
 
             # OI proxy: velocity * multipliers * vol_ratio
             call_oi_change = int(-velocity_15m * 15000 * vol_ratio)
@@ -107,18 +236,19 @@ class FreeLiveFeedScraper:
 
             return {
                 "spot": spot,
+                "prev_close": round(float(prev_close), 2) if prev_close else None,
                 "velocity_15m": velocity_15m,
                 "call_oi_change": call_oi_change,
                 "put_oi_change": put_oi_change,
                 "pcr": pcr,
-                "timestamp": datetime.now().strftime("%H:%M:%S")
+                "timestamp": _ist_now().strftime("%H:%M:%S"),
             }
 
     def _fetch_yfinance(self, ticker):
         try:
             import yfinance as yf
             df = yf.download(ticker, period='5d', interval='15m', progress=False)
-            if df.empty or len(df) < 2:
+            if df is None or df.empty or len(df) < 2:
                 return None
 
             close_col = df['Close']
@@ -140,13 +270,15 @@ class FreeLiveFeedScraper:
 
             return {
                 "spot": spot,
+                "prev_close": round(float(closes[-2]), 2),
                 "velocity_15m": velocity_15m,
                 "call_oi_change": call_oi_change,
                 "put_oi_change": put_oi_change,
                 "pcr": pcr,
-                "timestamp": datetime.now().strftime("%H:%M:%S")
+                "timestamp": _ist_now().strftime("%H:%M:%S"),
             }
-        except Exception:
+        except Exception as e:
+            print("yfinance fallback failed for %s: %s" % (ticker, e))
             return None
 
     def fetch_all(self):
@@ -170,6 +302,8 @@ class FreeLiveFeedScraper:
                 data["display_name"] = display_name
                 data["lot_size"] = lot_size
                 results[symbol] = data
+            else:
+                print("No data for %s (%s)" % (display_name, ticker))
         return results
 
 
@@ -200,7 +334,8 @@ class FreeOIReversalEngine:
                 "sl": round(spot - 45, 2),
                 "target": round(spot + 100, 2),
                 "rr": round((100) / (45), 2),
-                "reason": f"Strong +{vel} pts 15m candle surge | Put OI +{put_chg:,} | PCR: {pcr}"
+                "reason": "Strong +%s pts 15m candle surge | Put OI +%s | PCR: %s" % (
+                    vel, "{:,}".format(put_chg), pcr),
             }
 
         # Bearish Reversal
@@ -213,7 +348,8 @@ class FreeOIReversalEngine:
                 "sl": round(spot + 45, 2),
                 "target": round(spot - 100, 2),
                 "rr": round((100) / (45), 2),
-                "reason": f"Sharp {vel} pts 15m candle drop | Call OI +{call_chg:,} | PCR: {pcr}"
+                "reason": "Sharp %s pts 15m candle drop | Call OI +%s | PCR: %s" % (
+                    vel, "{:,}".format(call_chg), pcr),
             }
         return None
 
@@ -221,87 +357,159 @@ class FreeOIReversalEngine:
 def _status_line(symbol, data):
     """One-line status for a single index, used by the heartbeat."""
     if not data:
-        return f"• {_esc(INDEX_CONFIGS[symbol][1])}: `no data`"
+        return "- %s: `no data`" % _esc(INDEX_CONFIGS[symbol][1])
     vel = data["velocity_15m"]
     near = ""
     if abs(vel) >= 8.0:
-        near = " ⚡near-signal"
-    return (
-        f"• {_esc(data['display_name'])}: `{data['spot']}` "
-        f"15m `{vel:+g}`{near}"
+        near = " near-signal"
+    chg = ""
+    if data.get("prev_close"):
+        pct = (data["spot"] - data["prev_close"]) / data["prev_close"] * 100.0
+        chg = " (%+.2f%%)" % pct
+    return "- %s: `%s`%s 15m `%+g`%s" % (
+        _esc(data['display_name']), data['spot'], chg, vel, near)
+
+
+# --------------------------------------------------------------------------- #
+# Actions for a single poll
+# --------------------------------------------------------------------------- #
+def _fire_signals(all_data, engine, state):
+    fired = []
+    for symbol, data in all_data.items():
+        signal = engine.evaluate(data)
+        if not signal:
+            continue
+        # Deduplicate identical signals within the same 15-min time bucket so a
+        # poll every few minutes never re-sends the same alert.
+        bucket = int(time.time() / 900)
+        sig_key = "%s_%s_%s" % (signal['type'], symbol, bucket)
+        if state.setdefault("last_signal", {}).get(symbol) == sig_key:
+            continue
+        state["last_signal"][symbol] = sig_key
+
+        msg = (
+            "\U0001f6a8 *%s 15M REVERSAL SIGNAL* \U0001f6a8\n\n"
+            "Direction: `%s`\n"
+            "Entry Price: `%s`\n"
+            "Stop Loss: `%s`\n"
+            "Target: `%s`\n"
+            "Risk/Reward: `%s`\n\n"
+            "\U0001f4a1 *Reason:* %s"
+        ) % (
+            signal['display_name'], _esc(_label(signal['type'])), signal['entry'],
+            signal['sl'], signal['target'], signal['rr'], signal['reason'],
+        )
+        send_telegram(msg)
+        print("SIGNAL FIRED: %s %s @ %s" % (
+            signal['type'], signal['display_name'], signal['entry']))
+
+        fired.append({
+            "symbol": symbol,
+            "name": signal["display_name"],
+            "type": signal["type"],
+            "entry": signal["entry"],
+            "time": _ist_now().strftime("%H:%M"),
+        })
+
+    if fired:
+        state.setdefault("signals_today", []).extend(fired)
+    return bool(fired)
+
+
+def _maybe_heartbeat(all_data, state, force=False):
+    now_ts = time.time()
+    if not force and now_ts - float(state.get("last_heartbeat_ts", 0)) < HEARTBEAT_INTERVAL:
+        return False
+    state["last_heartbeat_ts"] = now_ts
+    lines = [_status_line(s, d) for s, d in all_data.items()]
+    send_telegram(
+        "\U0001f7e2 *Multi-Index Monitor Heartbeat*\n"
+        "Time: `%s` IST\n%s\nScanning all %d indices." % (
+            _ist_now().strftime('%H:%M:%S'), chr(10).join(lines), len(INDEX_CONFIGS))
     )
+    return True
+
+
+def _send_eod(all_data, state, now):
+    lines = ["\U0001f4ca *END OF DAY SUMMARY - %s*" % now.date().isoformat(), ""]
+    for symbol, data in all_data.items():
+        if not data:
+            lines.append("- %s: `no data`" % _esc(INDEX_CONFIGS[symbol][1]))
+            continue
+        if data.get("prev_close"):
+            pct = (data["spot"] - data["prev_close"]) / data["prev_close"] * 100.0
+            lines.append("- %s: `%s`  *%+.2f%%*" % (
+                _esc(data['display_name']), data['spot'], pct))
+        else:
+            lines.append("- %s: `%s`" % (_esc(data['display_name']), data['spot']))
+    lines.append("")
+
+    sigs = state.get("signals_today", [])
+    if sigs:
+        lines.append("*Signals fired today (%d):*" % len(sigs))
+        for s in sigs:
+            lines.append("- %s - %s at `%s` (%s IST)" % (
+                _esc(s['name']), _esc(_label(s['type'])), s['entry'], s['time']))
+    else:
+        lines.append("_No reversal signals fired today._")
+    lines.append("")
+    lines.append("\U0001f310 Cloud monitor ran on GitHub Actions.")
+
+    sent = send_telegram("\n".join(lines))
+    state["eod_date"] = now.date().isoformat()
+    print("End-of-day summary sent=%s" % sent)
+    return sent
+
+
+def run_pass(scraper, engine, state):
+    """One poll. Returns True when state changed and should be saved."""
+    all_data = scraper.fetch_all()
+    if not all_data:
+        print("No market data returned (Yahoo unreachable) - skipping this pass.")
+        return False
+
+    now = _ist_now()
+    changed = False
+    if _in_market_window():
+        changed |= _fire_signals(all_data, engine, state)
+        # First poll of the day always announces itself, then every 30 min.
+        first_of_day = not state.get("last_heartbeat_ts")
+        changed |= _maybe_heartbeat(all_data, state, force=first_of_day)
+    elif _eod_due(state, now):
+        _send_eod(all_data, state, now)
+        changed = True
+    else:
+        print("Market closed (%s IST) - nothing due this pass." % now.strftime('%H:%M'))
+    return changed
 
 
 def main():
     scraper = FreeLiveFeedScraper()
     engine = FreeOIReversalEngine()
-
-    start_time = time.time()
-    last_signal_keys = {symbol: None for symbol in INDEX_CONFIGS}
-    last_heartbeat = 0.0
-    runs = 0
-    # HEARTBEAT_INTERVAL is now read from env at module level (default 300s)
+    state = fresh_state_if_new_day(load_state(), _ist_now().date().isoformat())
 
     if TEST_MODE:
         all_data = scraper.fetch_all()
         lines = [_status_line(s, d) for s, d in all_data.items()]
         send_telegram(
-            f"🟢 *Multi-Index Monitor Heartbeat* (Test Mode)\n"
-            f"Time: `{datetime.now().strftime('%H:%M:%S')}` IST\n"
-            f"{chr(10).join(lines)}\n"
-            f"Status: Active and scanning intraday ticks."
+            "\U0001f7e2 *Multi-Index Monitor Heartbeat* (Test Mode)\n"
+            "Time: `%s` IST\n%s\nStatus: Active and scanning intraday ticks." % (
+                _ist_now().strftime('%H:%M:%S'), chr(10).join(lines))
         )
 
-    # Intraday loop: continuous 60s polling during market hours so live signals
-    # are never delayed by the 15-minute Actions cron.
+    start_time = time.time()
     while True:
-        all_data = scraper.fetch_all()
-        runs += 1
+        if run_pass(scraper, engine, state):
+            save_state(state)
 
-        for symbol, data in all_data.items():
-            signal = engine.evaluate(data)
-            if signal:
-                # Deduplicate identical signals within the same 15-min time bucket
-                # (prevents re-firing on exact same spot price, but allows re-firing
-                # if price moves to a new 15-min window)
-                bucket = int(time.time() / 900)  # 15-min (900s) bucket
-                sig_key = f"{signal['type']}_{symbol}_{bucket}"
-                if sig_key != last_signal_keys[symbol]:
-                    last_signal_keys[symbol] = sig_key
-                    msg = (
-                        f"🚨 *{signal['display_name']} 15M REVERSAL SIGNAL* 🚨\n\n"
-                        f"Direction: `{_esc(_label(signal['type']))}`\n"
-                        f"Entry Price: `{signal['entry']}`\n"
-                        f"Stop Loss: `{signal['sl']}`\n"
-                        f"Target: `{signal['target']}`\n"
-                        f"Risk/Reward: `{signal['rr']}`\n\n"
-                        f"💡 *Reason:* {signal['reason']}"
-                    )
-                    send_telegram(msg)
-                    print(f"SIGNAL FIRED: {signal['type']} {signal['display_name']} @ {signal['entry']}")
-
-        # Periodic heartbeat so the user always receives a message during
-        # market hours — confirms the monitor is alive even when no reversal
-        # triggers. Without this, a silent runner looks like "no signals".
-        now_ts = time.time()
-        if _in_market_window() and now_ts - last_heartbeat >= HEARTBEAT_INTERVAL:
-            last_heartbeat = now_ts
-            lines = [_status_line(s, d) for s, d in all_data.items()]
-            send_telegram(
-                f"🟢 *Multi-Index Monitor Heartbeat*\n"
-                f"Time: `{datetime.now().strftime('%H:%M:%S')}` IST · runs: `{runs}`\n"
-                f"{chr(10).join(lines)}\n"
-                f"Scanning all 4 indices every {POLL_INTERVAL}s."
-            )
-
-        # Break out if single-run mode requested or outside market window
-        if os.getenv("ONCE", "0").strip() in ("1", "true") or not _in_market_window():
+        # ONCE mode: a single poll per GitHub Actions run (cheap, and immune to
+        # the cron trigger arriving hours late).
+        if ONCE:
             break
-
-        # Stop before job timeout
+        if not _in_market_window():
+            break
         if time.time() - start_time >= LOOP_SECONDS:
             break
-
         time.sleep(POLL_INTERVAL)
 
 
