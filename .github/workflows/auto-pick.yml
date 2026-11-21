@@ -34,6 +34,7 @@ jobs:
         env:
           SYMBOLS: ${{ github.inputs.watchlist }}
         run: |
+          import os
           import yfinance as yf
           import pandas as pd
           import ta
@@ -41,7 +42,7 @@ jobs:
           import ta.trend
           import ta.volatility
 
-          symbols = "${SYMBOLS}".split(",")
+          symbols = os.environ.get("SYMBOLS", "RELIANCE,TCS,INFY,HDFCBANK,ICICIBANK").split(",")
 
           print(f"📡 Scanning {len(symbols)} stocks for trading signals...\n")
 
