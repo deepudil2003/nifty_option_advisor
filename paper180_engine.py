@@ -72,12 +72,18 @@ def run_engine():
     # Continuous intraday loop: keep re-fetching and re-evaluating during
     # market hours so entries/exits are never delayed by the 15-min Actions cron.
     while True:
-        all_data = scraper.fetch_all()
-        if not all_data:
-            print("Failed to fetch market data — retrying next pass.")
+        # Never act on stale bars. Outside the session Yahoo keeps returning the
+        # previous session's data, and processing it opened trades on yesterday's
+        # signals (a Saturday poll once booked three phantom trades).
+        if _in_market_window():
+            all_data = scraper.fetch_all()
+            if not all_data:
+                print("Failed to fetch market data — retrying next pass.")
+            else:
+                _process_pass(ledger, all_data, engine, last_signal_keys)
+                save_ledger(ledger)
         else:
-            _process_pass(ledger, all_data, engine, last_signal_keys)
-            save_ledger(ledger)
+            print("Market closed — no trade processing this pass.")
 
         if ONCE:
             print("ONCE mode - single pass complete.")
