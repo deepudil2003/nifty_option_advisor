@@ -1,9 +1,15 @@
 {
   "meta": {
     "start_date": "2026-10-29",
-    "total_trades": 5,
+    "total_trades": 8,
     "net_pnl": 45900.0,
-    "unrealized_pnl": 0.0
+    "unrealized_pnl": 0.0,
+    "last_signal_keys": {
+      "NIFTY": "BULLISH_REVERSAL (15m)_NIFTY_1994729",
+      "BANKNIFTY": null,
+      "SENSEX": "BEARISH_REVERSAL (15m)_SENSEX_1994729",
+      "MIDCAP": "BULLISH_REVERSAL (15m)_MIDCAP_1994729"
+    }
   },
   "positions": [
     {
@@ -66,6 +72,39 @@
       "pnl": 8812.5,
       "current_price": 25382.85,
       "exit_price": 25382.85
+    },
+    {
+      "id": 6,
+      "timestamp": "15:55:58",
+      "symbol": "NIFTY",
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 25800.6,
+      "sl": 25755.6,
+      "target": 25900.6,
+      "status": "OPEN",
+      "pnl": 0.0
+    },
+    {
+      "id": 7,
+      "timestamp": "15:55:59",
+      "symbol": "SENSEX",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 83919.71,
+      "sl": 83964.71,
+      "target": 83819.71,
+      "status": "OPEN",
+      "pnl": 0.0
+    },
+    {
+      "id": 8,
+      "timestamp": "15:55:59",
+      "symbol": "MIDCAP",
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 17885.85,
+      "sl": 17840.85,
+      "target": 17985.85,
+      "status": "OPEN",
+      "pnl": 0.0
     }
   ],
   "daily_history": [],
