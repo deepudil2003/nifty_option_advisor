@@ -44,7 +44,9 @@ INTRADAY_INTERVAL: str = "5m"
 NIFTY_STRIKE_STEP: int = 50
 BANKNIFTY_STRIKE_STEP: int = 100
 
-NIFTY_LOT_SIZE: int = 75
+# Nov/Dec 2026 contracts: NSE circular NSE/FAOP/70616 (03-Oct-2025), effective
+# 28-Oct-2025 - NIFTY 75 -> 65, BANKNIFTY 35 -> 30.
+NIFTY_LOT_SIZE: int = 65
 BANKNIFTY_LOT_SIZE: int = 30
 
 # --------------------------------------------------------------------------- #

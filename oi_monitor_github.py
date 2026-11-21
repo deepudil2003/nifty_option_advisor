@@ -64,11 +64,16 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_PATH = os.getenv("MONITOR_STATE_PATH", os.path.join(HERE, "data", "monitor_state.json"))
 
 # Index configurations: symbol -> (yahoo_ticker, display_name, lot_size)
+# Lot sizes per the exchange circulars in force for Nov/Dec 2026 contracts:
+#   NSE NSE/FAOP/70616 (03-Oct-2025, effective 28-Oct-2025):
+#       NIFTY 75 -> 65, BANKNIFTY 35 -> 30, MIDCPNIFTY 140 -> 120
+#   BSE: SENSEX 20 (moves to 25 for contracts expiring from January 2027)
+# P&L in paper180_engine is index points x lot_size, so these must stay right.
 INDEX_CONFIGS = {
-    "NIFTY": ("^NSEI", "NIFTY 50", 75),
-    "BANKNIFTY": ("^NSEBANK", "BANK NIFTY", 15),
-    "SENSEX": ("^BSESN", "SENSEX", 10),
-    "MIDCAP": ("^NSEMDCP50", "NIFTY MIDCAP 50", 50),
+    "NIFTY": ("^NSEI", "NIFTY 50", 65),
+    "BANKNIFTY": ("^NSEBANK", "BANK NIFTY", 30),
+    "SENSEX": ("^BSESN", "SENSEX", 20),
+    "MIDCAP": ("^NSEMDCP50", "NIFTY MIDCAP 50", 120),
 }
 
 
