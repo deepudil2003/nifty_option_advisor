@@ -1,12 +1,22 @@
 """Paper180 end-of-day report.
 
 Sends ONE Telegram summary per trading day, after the session has closed.
-The old version was gated to 10:20-10:50 UTC (16:00 IST) but only ran *after*
-the 6-hour engine loop ended at ~15:15 IST (= 09:45 UTC), so the window could
-never be hit and the daily report never fired. The check is now based on IST
-and on "not reported today yet", so a late or repeated poll always delivers it.
+
+The gate here has now been wrong twice in the same way: it depends on a
+scheduled run landing inside a narrow clock window. First it was pinned to
+10:20-10:50 UTC, which the 6-hour engine loop could never reach. Then it became
+"after 15:35 IST, if not sent today" - which needs one run to land in the
+15:35-16:12 IST sliver. The schedule only delivers about one run a day (see the
+header of .github/workflows/nifty_monitor.yml), so that sliver is routinely
+missed and ``last_reported_date`` sat at 2026-11-12 for over a week.
+
+The gate is now "the most recent session that has already closed, if the ledger
+does not record it yet". A run at 16:00 IST reports the same day. A run at
+08:32 IST the next morning finds yesterday's summary unsent and sends it then,
+marked as late. No single cron slot has to be lucky for the report to arrive.
 """
 import os
+import sys
 import json
 from datetime import datetime, timedelta
 import requests
@@ -24,6 +34,12 @@ LEDGER_PATH = os.getenv(
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 
+# 15:35 IST = the first minute the summary is due (NSE closes at 15:30).
+REPORT_DUE_MINUTES = 15 * 60 + 35
+# How far back to look for the last session when a stretch of holidays/weekends
+# follows the most recent one.
+LOOKBACK_DAYS = 10
+
 
 def _ist_now():
     return datetime.utcnow() + timedelta(hours=5, minutes=30)
@@ -32,7 +48,11 @@ def _ist_now():
 def send_telegram(msg):
     if not TOKEN or not CHAT_ID:
         print("Telegram not configured - skipping EOD report.")
-        print(msg)
+        try:
+            print(msg)
+        except UnicodeEncodeError:
+            # Windows consoles are cp1252 and cannot print the emoji heading.
+            print(msg.encode("ascii", "replace").decode("ascii"))
         return False
     url = "https://api.telegram.org/bot%s/sendMessage" % TOKEN
     try:
@@ -45,27 +65,42 @@ def send_telegram(msg):
         return False
 
 
-def run_reporter():
-    now = _ist_now()
-    today_str = now.date().isoformat()
+def last_closed_session(now):
+    """Most recent trading day whose 15:35 IST summary is due at ``now``.
 
-    # Only after the close (15:35 IST) on an NSE trading day.
-    if now.weekday() >= 5 or not is_trading_day(now.date()):
-        print("Not a trading day - no EOD report.")
-        return
-    if now.hour * 60 + now.minute < 15 * 60 + 35:
-        print("Before 15:35 IST - EOD report not due yet.")
-        return
+    Today counts only once the close has passed; before that the most recent
+    session is yesterday's (or the last trading day before it).
+    """
+    day = now.date()
+    if now.hour * 60 + now.minute < REPORT_DUE_MINUTES:
+        day -= timedelta(days=1)
+    for _ in range(LOOKBACK_DAYS):
+        if is_trading_day(day):
+            return day
+        day -= timedelta(days=1)
+    return None
+
+
+def run_reporter():
+    """Send the newest session that is still unreported. True if nothing is owed."""
+    now = _ist_now()
+    due = last_closed_session(now)
+    if due is None:
+        print("No recent trading session - no EOD report.")
+        return True
+    due_str = due.isoformat()
 
     if not os.path.exists(LEDGER_PATH):
-        return
+        print("No ledger at %s - no EOD report." % LEDGER_PATH)
+        return True
 
     with open(LEDGER_PATH, "r") as f:
         ledger = json.load(f)
 
-    if ledger.get("last_reported_date") == today_str:
-        print("EOD report already sent today.")
-        return
+    last_reported = str(ledger.get("last_reported_date") or "")
+    if last_reported >= due_str:
+        print("EOD report for %s already sent (last_reported_date=%s)." % (due_str, last_reported))
+        return True
 
     total_pnl = ledger["meta"].get("net_pnl", 0.0)
     total_trades = ledger["meta"].get("total_trades", 0)
@@ -73,32 +108,45 @@ def run_reporter():
 
     open_pos = [p for p in ledger.get("positions", []) if p.get("status") == "OPEN"]
     closed_today = [p for p in ledger.get("positions", [])
-                    if str(p.get("exit_time", "")).startswith(today_str)]
+                    if str(p.get("exit_time", "")).startswith(due_str)]
 
+    # NB: build with .format(), not %: "%+,.2f" is not a valid %-format and
+    # raised ValueError, so this report could never be sent at all.
     msg = (
-        "\U0001f4ca *PAPER180 DAILY REPORT* (%s)\n\n"
-        "Total Trades Taken: `%s`\n"
-        "Active Open Positions: `%s`\n"
-        "Closed Today: `%s`\n"
-        "Realized P&L: `Rs. %+,.2f`\n"
-        "Open MTM: `Rs. %+,.2f`\n"
-        "Total P&L (Realized + MTM): `Rs. %+,.2f`\n"
-    ) % (today_str, total_trades, len(open_pos), len(closed_today),
-         total_pnl, unrealized, total_pnl + unrealized)
+        "\U0001f4ca *PAPER180 DAILY REPORT* ({})\n\n"
+        "Total Trades Taken: `{}`\n"
+        "Active Open Positions: `{}`\n"
+        "Closed Today: `{}`\n"
+        "Realized P&L: `Rs. {:+,.2f}`\n"
+        "Open MTM: `Rs. {:+,.2f}`\n"
+        "Total P&L (Realized + MTM): `Rs. {:+,.2f}`\n"
+    ).format(due_str, total_trades, len(open_pos), len(closed_today),
+             total_pnl, unrealized, total_pnl + unrealized)
 
     if open_pos:
         msg += "\n*Open Positions:*\n"
         for p in open_pos:
-            msg += "- %s: %s @ `%s` (MTM `Rs. %+,.2f`)\n" % (
+            msg += "- {}: {} @ `{}` (MTM `Rs. {:+,.2f}`)\n".format(
                 p.get("symbol", "NIFTY"), str(p.get("type", "")).replace("_", " "),
                 p.get("entry"), p.get("pnl", 0.0))
 
-    send_telegram(msg)
+    # Say so plainly when this is a make-up report: a summary arriving the next
+    # morning must not read like a fresh same-day one.
+    if due != now.date():
+        msg += "\n_Sent late: no run landed between 15:35 IST and midnight._\n"
 
-    ledger["last_reported_date"] = today_str
+    if not send_telegram(msg):
+        # Leave last_reported_date untouched so the next poll retries instead of
+        # dropping the day permanently.
+        print("EOD report for %s NOT delivered - will retry on the next run." % due_str)
+        return False
+
+    ledger["last_reported_date"] = due_str
     with open(LEDGER_PATH, "w") as f:
         json.dump(ledger, f, indent=2)
+    print("EOD report for %s sent and recorded." % due_str)
+    return True
 
 
 if __name__ == "__main__":
-    run_reporter()
+    sys.exit(0 if run_reporter() else 1)

@@ -33,7 +33,10 @@ on:
   schedule:
     # 03:02 UTC = 08:32 IST (pre-open, proves the schedule fired)
     # 04:02-09:42 UTC = 09:32-15:12 IST (live session)
-    # 10:02-10:42 UTC = 15:32-16:12 IST (end-of-day summary)
+    # 10:02-10:42 UTC = 15:32-16:12 IST (end-of-day summary when it lands;
+    # the reporter no longer needs a slot here - it sends the newest closed
+    # session that is still unreported, so the next morning's first run
+    # delivers a summary this sliver missed)
     - cron: '2,22,42 3-10 * * 1-5'
   workflow_dispatch:
     inputs:
