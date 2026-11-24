@@ -1,21 +1,30 @@
 name: Nifty Intraday Signals + Paper180
 
-# WHY THIS SCHEDULE LOOKS ODD
-# GitHub's cron is heavily delayed for this repo: the old single trigger at
-# 03:45 UTC (09:15 IST) actually started around 12:10 UTC (17:40 IST) every
-# day, so the market-window check exited the job in ~30s and no signal was
-# ever sent. Instead of trusting one trigger to land at the open, we now run a
-# SHORT poll every 20 minutes, 24/7 on weekdays:
-#   * a poll that lands during the session (09:00-15:30 IST) evaluates the 4
-#     indices, sends new reversal signals + a 30-min heartbeat;
-#   * a poll that lands after the close (>=15:35 IST) sends the end-of-day
-#     summary and the Paper180 daily report, once per day;
-#   * a poll that lands at 2 AM just exits in ~20 seconds.
-# Each poll is roughly one minute of Actions time (~1,600 min/month), well
-# inside the GitHub Free allowance for private repos (2,000 min/month).
+# WHY THE SCHEDULE IS RESTRICTED TO A FEW UTC HOURS
+# GitHub's cron is not reliable to the minute for this repo: scheduled runs
+# arrive late (an old 03:45 UTC / 09:15 IST trigger actually started around
+# 12:10 UTC / 17:40 IST). The paper ledger proves it - trades were booked at
+# 16:17, 18:04, 18:15 and 20:31 IST, i.e. hours AFTER the 15:30 close.
+#
+# Three consequences, all fixed here:
+#   1. A run that lands outside the session used to exit silently. It now
+#      sends ONE "monitor alive" message per day, so silence always means
+#      "the workflow is not running" rather than "no signal".
+#   2. Polling all 24 hours wasted the private-repo Actions allowance
+#      (72 runs/day at ~2-3 min = well over the 2,000 min/month free cap,
+#      which blocks every later run until the month resets). The cron below
+#      only queues runs that can actually be useful: 03:02-10:42 UTC, which
+#      covers 08:32-16:12 IST (~24 runs/day, ~1,300 min/month).
+#   3. Failures were invisible. A bad bot token, or Yahoo Finance being
+#      unreachable from the runner, produced a GREEN run with no alert.
+#      The credential check and the exit codes in oi_monitor_github.py now
+#      turn that into a red run you can see on the Actions page.
 on:
   schedule:
-    - cron: '2,22,42 * * * 1-5'
+    # 03:02 UTC = 08:32 IST (pre-open, proves the schedule fired)
+    # 04:02-09:42 UTC = 09:32-15:12 IST (live session)
+    # 10:02-10:42 UTC = 15:32-16:12 IST (end-of-day summary)
+    - cron: '2,22,42 3-10 * * 1-5'
   workflow_dispatch:
     inputs:
       test_mode:
@@ -44,10 +53,35 @@ jobs:
         with:
           python-version: '3.10'
 
+      # yfinance is the fallback data source when Yahoo's chart API refuses
+      # the runner's IP. The workflow used to install only "requests", so that
+      # fallback could never run and a blocked feed meant zero alerts forever.
       - name: Install dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install requests
+          python -m pip install --quiet --disable-pip-version-check requests yfinance
+
+      # Turn a missing or rejected bot token into a red run instead of a
+      # green run that silently sends nothing.
+      - name: Verify Telegram credentials
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+          import requests
+
+          token = (os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
+          chat = (os.getenv("TELEGRAM_CHAT_ID") or "").strip()
+          if not token or not chat:
+              sys.exit("Missing repo secret: TELEGRAM_BOT_TOKEN and/or TELEGRAM_CHAT_ID")
+          r = requests.get("https://api.telegram.org/bot%s/getMe" % token, timeout=15)
+          if r.status_code != 200:
+              sys.exit("Telegram rejected TELEGRAM_BOT_TOKEN: HTTP %s %s"
+                       % (r.status_code, r.text[:200]))
+          print("Telegram bot OK: @%s" % r.json()["result"].get("username"))
+          PY
 
       - name: Intraday signals (single poll)
         env:

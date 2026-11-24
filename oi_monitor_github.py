@@ -63,6 +63,17 @@ HEARTBEAT_INTERVAL = int(os.getenv("HEARTBEAT_INTERVAL", "1800"))
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATE_PATH = os.getenv("MONITOR_STATE_PATH", os.path.join(HERE, "data", "monitor_state.json"))
 
+# Anything that stopped an alert from reaching Telegram is collected here and
+# turned into a non-zero exit code at the end of the run. Without this a bad
+# token, a blocked Yahoo feed or an unreachable Telegram produced a GREEN
+# GitHub Actions run with no alert - indistinguishable from "nothing fired".
+FAILURES = []
+
+
+def record_failure(reason):
+    FAILURES.append(reason)
+    print("ALERT FAILURE: %s" % reason)
+
 # Index configurations: symbol -> (yahoo_ticker, display_name, lot_size)
 # Lot sizes per the exchange circulars in force for Nov/Dec 2026 contracts:
 #   NSE NSE/FAOP/70616 (03-Oct-2025, effective 28-Oct-2025):
@@ -90,6 +101,7 @@ def send_telegram(msg):
     if not TOKEN or not CHAT_ID:
         print("Telegram not configured (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID missing).")
         _safe_print(msg)
+        record_failure("TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID is not set")
         return False
     url = "https://api.telegram.org/bot%s/sendMessage" % TOKEN
     payload = {"chat_id": CHAT_ID, "text": msg, "parse_mode": "Markdown"}
@@ -106,9 +118,13 @@ def send_telegram(msg):
                 timeout=15,
             )
         _safe_print("Telegram sent (%s)." % r.status_code)
+        if r.status_code != 200:
+            record_failure("Telegram rejected the message: HTTP %s %s" % (
+                r.status_code, r.text[:160]))
         return r.status_code == 200
     except Exception as e:
         print("Telegram alert error: %s" % e)
+        record_failure("Telegram unreachable: %s" % e)
         return False
 
 
@@ -470,7 +486,12 @@ def run_pass(scraper, engine, state):
     """One poll. Returns True when state changed and should be saved."""
     all_data = scraper.fetch_all()
     if not all_data:
-        print("No market data returned (Yahoo unreachable) - skipping this pass.")
+        msg = "No market data returned (Yahoo unreachable) - skipping this pass."
+        print(msg)
+        # During the session this is a real outage: with no data no alert can
+        # possibly fire, so fail the run instead of reporting success.
+        if _in_market_window():
+            record_failure(msg)
         return False
 
     now = _ist_now()
@@ -484,6 +505,20 @@ def run_pass(scraper, engine, state):
         _send_eod(all_data, state, now)
         changed = True
     else:
+        # Nothing is evaluated outside the session (Yahoo keeps serving the
+        # previous session's bars, which once booked phantom trades). But one
+        # proof-of-life per day proves the cron itself still fires, so an empty
+        # Telegram chat always means "workflow not running", not "no signal".
+        today = now.date().isoformat()
+        if state.get("offhours_ping_date") != today:
+            lines = [_status_line(s, d) for s, d in all_data.items()]
+            if send_telegram(
+                "\U0001f7e1 *Monitor alive - market closed*\n"
+                "Time: `%s` IST\n%s\nNext signal scan: 09:00 IST." % (
+                    now.strftime('%H:%M:%S'), chr(10).join(lines))
+            ):
+                state["offhours_ping_date"] = today
+                changed = True
         print("Market closed (%s IST) - nothing due this pass." % now.strftime('%H:%M'))
     return changed
 
@@ -520,3 +555,10 @@ def main():
 
 if __name__ == "__main__":
     main()
+    if FAILURES:
+        print("\n%d alert failure(s) this run:" % len(FAILURES))
+        for reason in FAILURES:
+            print(" - %s" % reason)
+        # Red run on the Actions page: an alert that did not arrive must never
+        # look like a successful poll.
+        sys.exit(1)
