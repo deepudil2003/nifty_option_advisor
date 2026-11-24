@@ -1,24 +1,34 @@
 name: Nifty Intraday Signals + Paper180
 
-# WHY THE SCHEDULE IS RESTRICTED TO A FEW UTC HOURS
-# GitHub's cron is not reliable to the minute for this repo: scheduled runs
-# arrive late (an old 03:45 UTC / 09:15 IST trigger actually started around
-# 12:10 UTC / 17:40 IST). The paper ledger proves it - trades were booked at
-# 16:17, 18:04, 18:15 and 20:31 IST, i.e. hours AFTER the 15:30 close.
+# WHY 72 TRIGGERS PER DAY PRODUCED ROUGHLY ONE RUN
+# ---------------------------------------------------------------------------
+# The old schedule queued a poll every 20 minutes, 24/7, but only ~1 run per
+# day actually executed: the whole history holds just three "Bot state"
+# commits (2026-11-21, 2026-11-23, 2026-11-24), one per trading day, and the
+# paper ledger's entries carry the same two timestamps (12:49:36, 09:57:20).
 #
-# Three consequences, all fixed here:
-#   1. A run that lands outside the session used to exit silently. It now
-#      sends ONE "monitor alive" message per day, so silence always means
-#      "the workflow is not running" rather than "no signal".
-#   2. Polling all 24 hours wasted the private-repo Actions allowance
-#      (72 runs/day at ~2-3 min = well over the 2,000 min/month free cap,
-#      which blocks every later run until the month resets). The cron below
-#      only queues runs that can actually be useful: 03:02-10:42 UTC, which
-#      covers 08:32-16:12 IST (~24 runs/day, ~1,300 min/month).
-#   3. Failures were invisible. A bad bot token, or Yahoo Finance being
-#      unreachable from the runner, produced a GREEN run with no alert.
-#      The credential check and the exit codes in oi_monitor_github.py now
-#      turn that into a red run you can see on the Actions page.
+# Two mechanisms ate the rest:
+#
+#  1. THE CONCURRENCY GROUP. GitHub allows one running AND one pending run per
+#     group, and a newly queued run CANCELS the previously pending one. This
+#     repo's scheduled runs are already known to start hours late, so every
+#     20-minute tick kept superseding the poll still waiting in the queue and
+#     most triggers never started at all. The block is REMOVED below: polls
+#     are short and independent (state lives in data/), so they need no mutual
+#     exclusion, and the commit step now rebases+retries so two runs that do
+#     overlap cannot fail each other's push.
+#
+#  2. THE ACTIONS MINUTE BUDGET. 72 runs/day x ~2 min is ~3,000 min a month
+#     against the 2,000 free private-repo allowance. Once exhausted, runs are
+#     still created but fail instantly at "Set up job" (conclusion
+#     "startup_failure"). The cron below only queues the 03-10 UTC window, so
+#     ~24 runs/day (~1,300 min/month) stay inside the allowance.
+#
+# This run also now reports on itself: "Scheduled-run health" prints how the
+# last 40 runs actually ended, which is what distinguishes a queued run, a
+# setup failure from exhausted minutes, and a real code failure. Every run
+# appends to data/run_log.jsonl so the git history is an exact execution log
+# even when the Actions UI is unavailable.
 on:
   schedule:
     # 03:02 UTC = 08:32 IST (pre-open, proves the schedule fired)
@@ -33,12 +43,9 @@ on:
         type: boolean
         default: true
 
-concurrency:
-  group: nifty-intraday
-  cancel-in-progress: false
-
 permissions:
   contents: write
+  actions: read
 
 jobs:
   poll:
@@ -83,6 +90,62 @@ jobs:
           print("Telegram bot OK: @%s" % r.json()["result"].get("username"))
           PY
 
+      # Answers "why did the queued run not execute?" from inside the run.
+      # A "startup_failure" conclusion means the account's Actions minutes are
+      # exhausted (billing), not that the code is broken.
+      - name: Scheduled-run health
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          python - <<'PY'
+          import collections
+          import json
+          import os
+          import urllib.request
+
+          token = os.environ.get("GH_TOKEN") or ""
+          repo = os.environ.get("REPO") or ""
+          if not token or not repo:
+              print("No GITHUB_TOKEN available - skipping run health check.")
+              raise SystemExit(0)
+
+          url = ("https://api.github.com/repos/%s/actions/runs?per_page=40" % repo)
+          req = urllib.request.Request(url, headers={
+              "Authorization": "Bearer " + token,
+              "Accept": "application/vnd.github+json",
+              "User-Agent": "nifty-monitor",
+          })
+          try:
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  runs = json.load(response).get("workflow_runs", [])
+          except Exception as exc:
+              print("Could not read run history: %s" % exc)
+              raise SystemExit(0)
+
+          tally = collections.Counter(
+              (r.get("status"), r.get("conclusion")) for r in runs)
+          print("How the last %d workflow runs ended:" % len(runs))
+          for (status, conclusion), count in tally.most_common():
+              print("  %-12s %-18s %d" % (status, conclusion, count))
+
+          stuck = [r for r in runs if r.get("status") == "queued"]
+          blocked = [r for r in runs if r.get("conclusion") == "startup_failure"]
+          failed = [r for r in runs if r.get("conclusion") == "failure"]
+          if stuck:
+              print("STUCK IN QUEUE: %d runs never got a runner." % len(stuck))
+          if blocked:
+              print("STARTUP FAILURES: %d runs were refused before running - "
+                    "this is the Actions minutes / billing limit." % len(blocked))
+          if failed:
+              print("REAL FAILURES: %d runs started and then failed." % len(failed))
+          for r in (blocked + failed)[:5]:
+              print("  %s  %s  %s" % (r.get("created_at"), r.get("conclusion"),
+                                      (r.get("name") or "")[:40]))
+          PY
+
       - name: Intraday signals (single poll)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -107,6 +170,35 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
         run: python paper180_reporter.py
 
+      # Every execution, including the ones that find nothing to do, appends a
+      # line here. The git history then shows exactly how often the schedule
+      # really fires, which is otherwise invisible without the Actions UI.
+      - name: Record run
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from datetime import datetime, timezone
+
+          os.makedirs("data", exist_ok=True)
+          path = "data/run_log.jsonl"
+          record = {
+              "run_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "run_id": os.environ.get("GITHUB_RUN_ID", ""),
+              "event": os.environ.get("GITHUB_EVENT_NAME", ""),
+              "attempt": os.environ.get("GITHUB_RUN_ATTEMPT", ""),
+          }
+          existing = []
+          if os.path.exists(path):
+              with open(path, "r") as handle:
+                  existing = handle.read().splitlines()
+          existing.append(json.dumps(record))
+          with open(path, "w") as handle:
+              handle.write("\n".join(existing[-500:]) + "\n")
+          print("recorded:", record)
+          PY
+
       - name: Commit state
         if: always()
         run: |
@@ -115,7 +207,14 @@ jobs:
           git add -A data/
           if git diff --cached --quiet; then
             echo "No state changes to commit"
-          else
-            git commit -m "Bot state $(date -u '+%Y-%m-%d %H:%M UTC')"
-            git push
+            exit 0
           fi
+          git commit -m "Bot state $(date -u '+%Y-%m-%d %H:%M UTC')"
+          # Two polls can overlap when the scheduler releases a backlog. Rebase
+          # onto whatever landed first and retry instead of failing the job on
+          # a non-fast-forward push.
+          git push || {
+            echo "Push rejected - rebasing onto remote and retrying"
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}"
+            git push
+          }
