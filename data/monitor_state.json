@@ -1,25 +1,33 @@
 {
-  "date": "2026-11-23",
+  "date": "2026-11-24",
   "last_signal": {
-    "NIFTY": "BULLISH_REVERSAL (15m)_NIFTY_1994909",
-    "SENSEX": "BULLISH_REVERSAL (15m)_SENSEX_1994909"
+    "NIFTY": "BEARISH_REVERSAL (15m)_NIFTY_1994993",
+    "BANKNIFTY": "BEARISH_REVERSAL (15m)_BANKNIFTY_1994993",
+    "MIDCAP": "BEARISH_REVERSAL (15m)_MIDCAP_1994993"
   },
   "signals_today": [
     {
       "symbol": "NIFTY",
       "name": "NIFTY 50",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 25494.55,
-      "time": "12:49"
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 25349.65,
+      "time": "09:57"
     },
     {
-      "symbol": "SENSEX",
-      "name": "SENSEX",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 82987.93,
-      "time": "12:49"
+      "symbol": "BANKNIFTY",
+      "name": "BANK NIFTY",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 62585.35,
+      "time": "09:57"
+    },
+    {
+      "symbol": "MIDCAP",
+      "name": "NIFTY MIDCAP 50",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 17695.35,
+      "time": "09:57"
     }
   ],
-  "last_heartbeat_ts": 1795418375.538257,
+  "last_heartbeat_ts": 1795494439.630256,
   "eod_date": null
 }
