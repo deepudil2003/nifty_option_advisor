@@ -153,6 +153,10 @@ def _process_pass(ledger, all_data, engine, last_signal_keys):
 
         if closed:
             pos["exit_price"] = spot
+            # Stamp WHEN the exit happened. Without it the EOD report's
+            # "Closed Today" filter (exit_time startswith the report date)
+            # matched nothing and every summary claimed 0 closed trades.
+            pos["exit_time"] = _ist_now().strftime("%Y-%m-%d %H:%M:%S")
             ledger["meta"]["net_pnl"] = round(ledger["meta"]["net_pnl"] + pos["pnl"], 2)
             msg = (
                 f"📢 *PAPER180 TRADE CLOSED* 📢\n\n"
