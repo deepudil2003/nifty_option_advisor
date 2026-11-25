@@ -61,9 +61,10 @@ concurrency:
 jobs:
   poll:
     runs-on: ubuntu-latest
-    # The intraday step below now polls for up to 5.5h in one job (GitHub caps
-    # a job at 6h), so the old 10-minute cap would kill the session outright.
-    timeout-minutes: 360
+    # The intraday step below polls for up to 2.5h in one job. The 6h GitHub
+    # job cap is no longer the binding limit here - the Actions-minute budget
+    # is - so this is sized to the loop plus setup, with room for a slow start.
+    timeout-minutes: 240
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -167,22 +168,37 @@ jobs:
       # one run did a single poll outside the session, so no signal could fire -
       # and the EOD summary still called it "no signals fired today".
       #
-      # One surviving trigger now covers up to 5.5h of polling every 2 minutes,
-      # and a run that lands before 09:00 sleeps until the open instead of
-      # exiting. The step also drives Paper180 (run_single_pass) so open paper
-      # positions are managed on the same cadence.
+      # One surviving trigger now polls every 5 minutes for 2.5h, and a run
+      # that lands before 09:00 sleeps until the open instead of exiting. The
+      # step also drives Paper180 (run_single_pass) so open paper positions are
+      # managed on the same cadence as the signals.
       #
-      # Minutes: a full 5.5h job is ~330 Actions minutes. Lower LOOP_SECONDS if
-      # the account's monthly allowance becomes a problem.
+      # WHY 2.5h AND NOT THE WHOLE SESSION
+      # ----------------------------------
+      # A 5.5h loop cost ~330 runner-minutes per job, and because the next
+      # queued trigger takes over the moment one finishes, coverage was
+      # continuous while the bill was the entire session: ~420 min/trading day,
+      # ~9,000 a month against the 2,000 free private-repo allowance. That ends
+      # in "startup_failure" after a trading week - green history, no alerts.
+      #
+      # So the loop is rationed, not just shortened: 2.5h at a 5-minute cadence,
+      # and oi_monitor_github.py refuses to start a second loop once the day
+      # already has RATION_MIN_POLLS polls on record. A run that lands after
+      # that only takes one pass (EOD + heartbeat) and exits, so the day cannot
+      # grow back into a full-session bill. Cost: ~150-160 min/trading day,
+      # i.e. ~3,200/month, and 09:00 onward is unmonitored after ~11:00 IST.
+      # To fit a whole month inside 2,000 minutes, set LOOP_SECONDS to '4800'
+      # (~1,850/month, about 75 minutes of session per day).
       - name: Intraday loop (signals + paper engine)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TEST_MODE: ${{ inputs.test_mode && '1' || '0' }}
           ONCE: '0'
-          LOOP_SECONDS: '19800'
-          POLL_INTERVAL: '120'
+          LOOP_SECONDS: '9000'
+          POLL_INTERVAL: '300'
           HEARTBEAT_INTERVAL: '1800'
+          RATION_MIN_POLLS: '10'
         run: python oi_monitor_github.py
 
       # Normally a no-op: the loop above already ran the paper engine on every

@@ -55,6 +55,15 @@ FORCE_EOD = os.getenv("FORCE_EOD", "0").strip() in ("1", "true", "yes", "on")
 # before exiting. GitHub Free tier caps jobs at 6h; 21600 sec = 6h exact.
 LOOP_SECONDS = int(os.getenv("LOOP_SECONDS", "21600"))
 POLL_INTERVAL = int(os.getenv("POLL_INTERVAL", "60"))
+
+# Rationing. The loop is the biggest Actions-minute spender in this repo: a
+# session-long loop costs ~420 min/day, which is ~9,000 a month against the
+# 2,000 free private-repo allowance. A run that arrives after the day already
+# has this many polls on record does not start another loop (see main), so the
+# daily bill stays at roughly one loop. It is a threshold rather than "> 0" on
+# purpose: a loop that died after a poll or two left the day uncovered, and
+# that day must stay replaceable.
+RATION_MIN_POLLS = int(os.getenv("RATION_MIN_POLLS", "10"))
 # Heartbeat interval (seconds) - how often to send a "still alive" status to
 # Telegram. Default 1800s (30 min): enough to prove the monitor is running
 # without spamming the chat on every short poll.
@@ -597,12 +606,24 @@ def main():
         )
 
     start_time = time.time()
+    polls_at_start = int(state.get("polls_today") or 0)
     while True:
         if run_pass(scraper, engine, state):
             save_state(state)
 
         # ONCE mode: a single poll per GitHub Actions run.
         if ONCE:
+            break
+
+        # One polling loop per trading day. Without this, every queued trigger
+        # behind a finished loop starts its own loop and takes over the
+        # coverage - which is why a shorter loop alone never lowered the bill:
+        # the jobs simply handed the session off to each other. This run has
+        # already done its single pass above (enough for the EOD report and the
+        # off-hours heartbeat), so it leaves.
+        if polls_at_start >= RATION_MIN_POLLS:
+            print("Ration: today already has %d polls - not starting a second "
+                  "loop." % polls_at_start)
             break
 
         elapsed = time.time() - start_time
