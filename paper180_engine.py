@@ -217,5 +217,32 @@ def _process_pass(ledger, all_data, engine, last_signal_keys):
         send_telegram(msg)
 
 
+def run_single_pass():
+    """One fetch + manage + open cycle, for callers that own the polling loop.
+
+    oi_monitor_github.py drives this every poll so open positions are checked
+    intraday instead of only when this file's own loop happens to run.
+    """
+    ledger = load_ledger()
+    for pos in ledger["positions"]:
+        pos.setdefault("symbol", "NIFTY")
+
+    scraper = FreeLiveFeedScraper()
+    engine = FreeOIReversalEngine()
+
+    all_data = scraper.fetch_all()
+    if not all_data:
+        print("Paper180: no market data - skipping this pass.")
+        return False
+
+    last_signal_keys = ledger["meta"].setdefault("last_signal_keys", {})
+    for symbol in INDEX_CONFIGS:
+        last_signal_keys.setdefault(symbol, None)
+
+    _process_pass(ledger, all_data, engine, last_signal_keys)
+    save_ledger(ledger)
+    return True
+
+
 if __name__ == "__main__":
     run_engine()

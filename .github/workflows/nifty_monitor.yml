@@ -50,10 +50,20 @@ permissions:
   contents: write
   actions: read
 
+# One poller at a time. A newly queued trigger replaces the previous *pending*
+# run, but it does NOT cancel the run that is already inside its polling loop,
+# so a live session is never cut short mid-poll (a cancelled job also skips the
+# "Commit state" step, which would lose the signals it already sent).
+concurrency:
+  group: nifty-monitor
+  cancel-in-progress: false
+
 jobs:
   poll:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The intraday step below now polls for up to 5.5h in one job (GitHub caps
+    # a job at 6h), so the old 10-minute cap would kill the session outright.
+    timeout-minutes: 360
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -149,16 +159,35 @@ jobs:
                                       (r.get("name") or "")[:40]))
           PY
 
-      - name: Intraday signals (single poll)
+      # WHY THIS POLLS INSTEAD OF TAKING ONE LOOK
+      # -----------------------------------------
+      # The schedule queues 24 triggers a day, but what actually executes is
+      # about one run a day: data/run_log.jsonl holds 2026-11-24T20:34:10Z and
+      # 2026-11-25T12:22:43Z (17:52 IST, well after the close). With ONCE=1 that
+      # one run did a single poll outside the session, so no signal could fire -
+      # and the EOD summary still called it "no signals fired today".
+      #
+      # One surviving trigger now covers up to 5.5h of polling every 2 minutes,
+      # and a run that lands before 09:00 sleeps until the open instead of
+      # exiting. The step also drives Paper180 (run_single_pass) so open paper
+      # positions are managed on the same cadence.
+      #
+      # Minutes: a full 5.5h job is ~330 Actions minutes. Lower LOOP_SECONDS if
+      # the account's monthly allowance becomes a problem.
+      - name: Intraday loop (signals + paper engine)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TEST_MODE: ${{ inputs.test_mode && '1' || '0' }}
-          ONCE: '1'
+          ONCE: '0'
+          LOOP_SECONDS: '19800'
+          POLL_INTERVAL: '120'
           HEARTBEAT_INTERVAL: '1800'
         run: python oi_monitor_github.py
 
-      - name: Paper180 engine (single pass)
+      # Normally a no-op: the loop above already ran the paper engine on every
+      # poll. It stays as a fallback in case that in-process pass failed.
+      - name: Paper180 engine (fallback single pass)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

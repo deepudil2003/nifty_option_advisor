@@ -169,6 +169,24 @@ def _eod_due(state, now):
     return state.get("eod_date") != now.date().isoformat()
 
 
+def _seconds_until_open(now=None):
+    """Seconds until 09:00 IST, or None when today's session is already over.
+
+    A scheduled trigger routinely starts before the open. Dropping that run
+    after one no-op pass is what used to waste the only trigger of the day, so
+    the loop sleeps here until the session actually begins.
+    """
+    now = now or _ist_now()
+    if now.weekday() >= 5 or not is_trading_day(now.date()):
+        return None
+    if now.hour * 60 + now.minute > 15 * 60 + 30:
+        return None
+    open_dt = now.replace(hour=9, minute=0, second=0, microsecond=0)
+    if now >= open_dt:
+        return 0
+    return int((open_dt - now).total_seconds())
+
+
 # --------------------------------------------------------------------------- #
 # State (persisted so short polls never repeat themselves)
 # --------------------------------------------------------------------------- #
@@ -197,6 +215,7 @@ def fresh_state_if_new_day(state, today):
         "last_signal": {},
         "signals_today": [],
         "last_heartbeat_ts": 0.0,
+        "polls_today": 0,
         "eod_date": state.get("eod_date"),
     }
 
@@ -465,14 +484,27 @@ def _send_eod(all_data, state, now):
             lines.append("- %s: `%s`" % (_esc(data['display_name']), data['spot']))
     lines.append("")
 
+    scans = int(state.get("polls_today") or 0)
+    last_poll = state.get("last_poll_ist") or "never"
+    lines.append("Market-hours scans: `%d` (last: `%s` IST)" % (scans, last_poll))
+    lines.append("")
+
     sigs = state.get("signals_today", [])
     if sigs:
         lines.append("*Signals fired today (%d):*" % len(sigs))
         for s in sigs:
             lines.append("- %s - %s at `%s` (%s IST)" % (
                 _esc(s['name']), _esc(_label(s['type'])), s['entry'], s['time']))
+    elif scans == 0:
+        # Nothing was ever evaluated, so "no signals" would be a lie: the
+        # market never got looked at. Say so and fail the run.
+        lines.append("_The monitor never scanned during market hours today_")
+        lines.append("_0 polls - the schedule did not run, so this is not a quiet market._")
+        record_failure(
+            "EOD %s: 0 in-session scans - no poll ran during market hours"
+            % now.date().isoformat())
     else:
-        lines.append("_No reversal signals fired today._")
+        lines.append("_No reversal signals fired in %d in-session scans._" % scans)
     lines.append("")
     lines.append("\U0001f310 Cloud monitor ran on GitHub Actions.")
 
@@ -480,6 +512,26 @@ def _send_eod(all_data, state, now):
     state["eod_date"] = now.date().isoformat()
     print("End-of-day summary sent=%s" % sent)
     return sent
+
+
+def _paper_pass():
+    """Run one Paper180 pass so open paper positions are managed every poll.
+
+The workflow used to run paper180_engine.py as a separate step after this
+one. Now that this loop covers the session, that step only reaches the
+runner after the close - so without this the managed positions would never
+be checked intraday. Imported here rather than at the top because
+paper180_engine imports this module.
+"""
+    if os.getenv("PAPER_PASS", "1").strip().lower() in ("0", "false", "no", "off"):
+        return False
+    try:
+        import paper180_engine
+        return bool(paper180_engine.run_single_pass())
+    except Exception as e:
+        print("Paper180 pass failed: %s" % e)
+        record_failure("Paper180 pass failed: %s" % e)
+        return False
 
 
 def run_pass(scraper, engine, state):
@@ -497,7 +549,14 @@ def run_pass(scraper, engine, state):
     now = _ist_now()
     changed = False
     if _in_market_window():
+        # Count the scans that actually happened inside the session. The EOD
+        # summary quotes this number: "no signals" after 0 scans is a broken
+        # schedule, not a quiet market, and must not be reported as the latter.
+        state["polls_today"] = int(state.get("polls_today") or 0) + 1
+        state["last_poll_ist"] = now.strftime("%H:%M:%S")
+        changed = True
         changed |= _fire_signals(all_data, engine, state)
+        changed |= _paper_pass()
         # First poll of the day always announces itself, then every 30 min.
         first_of_day = not state.get("last_heartbeat_ts")
         changed |= _maybe_heartbeat(all_data, state, force=first_of_day)
@@ -542,14 +601,28 @@ def main():
         if run_pass(scraper, engine, state):
             save_state(state)
 
-        # ONCE mode: a single poll per GitHub Actions run (cheap, and immune to
-        # the cron trigger arriving hours late).
+        # ONCE mode: a single poll per GitHub Actions run.
         if ONCE:
             break
+
+        elapsed = time.time() - start_time
+        if elapsed >= LOOP_SECONDS:
+            print("Loop budget (%ds) exhausted - exiting." % LOOP_SECONDS)
+            break
+
         if not _in_market_window():
-            break
-        if time.time() - start_time >= LOOP_SECONDS:
-            break
+            # A run that lands before the open used to exit after one no-op
+            # pass, and with the scheduler firing roughly once a day that was
+            # the whole session gone. Sleep until 09:00 instead, as long as the
+            # open still fits in this job's budget.
+            wait = _seconds_until_open()
+            if wait is None or elapsed + wait >= LOOP_SECONDS:
+                print("Market closed (%s IST) - exiting." % _ist_now().strftime('%H:%M'))
+                break
+            print("Pre-open: sleeping %ds until 09:00 IST." % wait)
+            time.sleep(min(wait, 300) or 1)
+            continue
+
         time.sleep(POLL_INTERVAL)
 
 
