@@ -1,8 +1,8 @@
 {
-  "date": "2026-11-25",
+  "date": "2026-11-26",
   "last_signal": {},
   "signals_today": [],
   "last_heartbeat_ts": 0.0,
-  "eod_date": "2026-11-25",
-  "offhours_ping_date": "2026-11-25"
+  "polls_today": 0,
+  "eod_date": "2026-11-26"
 }
