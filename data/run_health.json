@@ -1,0 +1,153 @@
+{
+  "checked_at": "2026-11-29T08:19:25Z",
+  "checked_by_run": "46242015185",
+  "total_runs_listed": 40,
+  "by_state": {
+    "in_progress/None": 1,
+    "completed/failure": 4,
+    "completed/success": 35
+  },
+  "scheduled_start_delay_min": {
+    "samples": 32,
+    "min": 0,
+    "median": 0,
+    "max": 0
+  },
+  "last_runs": [
+    {
+      "run_id": 46242015185,
+      "event": "workflow_dispatch",
+      "created_at": "2026-11-29T08:19:03Z",
+      "run_started_at": "2026-11-29T08:19:03Z",
+      "start_delay_min": 0,
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "run_id": 45994304213,
+      "event": "schedule",
+      "created_at": "2026-11-27T11:54:45Z",
+      "run_started_at": "2026-11-27T11:54:45Z",
+      "start_delay_min": 0,
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    {
+      "run_id": 45816258083,
+      "event": "schedule",
+      "created_at": "2026-11-26T12:04:27Z",
+      "run_started_at": "2026-11-26T12:04:27Z",
+      "start_delay_min": 0,
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    {
+      "run_id": 45613105690,
+      "event": "schedule",
+      "created_at": "2026-11-25T12:22:18Z",
+      "run_started_at": "2026-11-25T12:22:18Z",
+      "start_delay_min": 0,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "run_id": 45482081915,
+      "event": "schedule",
+      "created_at": "2026-11-24T20:33:41Z",
+      "run_started_at": "2026-11-24T20:33:41Z",
+      "start_delay_min": 0,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "run_id": 45326481608,
+      "event": "schedule",
+      "created_at": "2026-11-24T04:27:06Z",
+      "run_started_at": "2026-11-24T04:27:06Z",
+      "start_delay_min": 0,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "run_id": 45248359906,
+      "event": "schedule",
+      "created_at": "2026-11-23T19:23:00Z",
+      "run_started_at": "2026-11-23T19:23:00Z",
+      "start_delay_min": 0,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "run_id": 45130213262,
+      "event": "schedule",
+      "created_at": "2026-11-23T07:19:13Z",
+      "run_started_at": "2026-11-23T07:19:13Z",
+      "start_delay_min": 0,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "run_id": 44894800135,
+      "event": "workflow_dispatch",
+      "created_at": "2026-11-21T10:32:07Z",
+      "run_started_at": "2026-11-21T10:32:07Z",
+      "start_delay_min": 0,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "run_id": 44894301432,
+      "event": "workflow_dispatch",
+      "created_at": "2026-11-21T10:25:46Z",
+      "run_started_at": "2026-11-21T10:25:46Z",
+      "start_delay_min": 0,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "run_id": 44893122369,
+      "event": "workflow_dispatch",
+      "created_at": "2026-11-21T10:11:14Z",
+      "run_started_at": "2026-11-21T10:11:14Z",
+      "start_delay_min": 0,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "run_id": 44893055131,
+      "event": "push",
+      "created_at": "2026-11-21T10:10:28Z",
+      "run_started_at": "2026-11-21T10:10:28Z",
+      "start_delay_min": 0,
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    {
+      "run_id": 44892492708,
+      "event": "push",
+      "created_at": "2026-11-21T10:03:33Z",
+      "run_started_at": "2026-11-21T10:03:33Z",
+      "start_delay_min": 0,
+      "status": "completed",
+      "conclusion": "failure"
+    },
+    {
+      "run_id": 44734043554,
+      "event": "schedule",
+      "created_at": "2026-11-20T12:13:54Z",
+      "run_started_at": "2026-11-20T12:13:54Z",
+      "start_delay_min": 0,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "run_id": 44733894782,
+      "event": "schedule",
+      "created_at": "2026-11-20T12:12:49Z",
+      "run_started_at": "2026-11-20T12:12:49Z",
+      "start_delay_min": 0,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ]
+}
