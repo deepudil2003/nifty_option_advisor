@@ -42,10 +42,11 @@ on:
   # the queue hands it to a runner ~7-9h late: data/run_log.jsonl shows the
   # 03:22/03:42 UTC ticks executing at 12:04:53Z (2026-11-26) and 11:55:13Z
   # (2026-11-27) - 17:34 and 17:25 IST, after the close - so both days ended
-  # with polls_today = 0 and no signal could ever fire. An external cron job
-  # (cron-job.org or similar) POSTs to the dispatch endpoint at 09:00 and 15:40
-  # IST instead; dispatch runs are picked up promptly. The inputs let that
-  # caller size the loop without editing this file.
+  # with polls_today = 0 and no signal could ever fire. A dispatch run, by
+  # contrast, is picked up within seconds, so pinger.py in this repo POSTs to
+  # the dispatch endpoint from the operator's PC: cover_session at 09:00 IST
+  # (one run polls to the close) and a cheap EOD run at 15:35. The inputs below
+  # let that pinger size each run without editing this file.
   workflow_dispatch:
     inputs:
       test_mode:

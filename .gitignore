@@ -1,1 +1,3 @@
 __pycache__/
+.pinger_token
+logs/pinger.log
