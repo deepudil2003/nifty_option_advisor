@@ -43,10 +43,12 @@ on:
   # 03:22/03:42 UTC ticks executing at 12:04:53Z (2026-11-26) and 11:55:13Z
   # (2026-11-27) - 17:34 and 17:25 IST, after the close - so both days ended
   # with polls_today = 0 and no signal could ever fire. A dispatch run, by
-  # contrast, is picked up within seconds, so pinger.py in this repo POSTs to
-  # the dispatch endpoint from the operator's PC: cover_session at 09:00 IST
-  # (one run polls to the close) and a cheap EOD run at 15:35. The inputs below
-  # let that pinger size each run without editing this file.
+  # contrast, is picked up within seconds, so the trigger has to come from
+  # outside GitHub: a free cloud cron (cron-job.org) POSTs cover_session at
+  # 09:00 IST - one run then polls to the close - and a cheap EOD run at 15:35.
+  # No machine of ours has to be on; pinger.py is the same thing for a box that
+  # happens to be running. The inputs below let that caller size each run
+  # without editing this file.
   workflow_dispatch:
     inputs:
       test_mode:

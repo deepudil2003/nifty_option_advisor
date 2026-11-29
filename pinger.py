@@ -22,19 +22,31 @@ slot, and dispatches:
 
 No broker, no order placement: a dispatch only tells GitHub to poll.
 
-SETUP (one time)
+SETUP - PICK ONE
 ----------------
-1. GitHub -> Settings -> Developer settings -> Personal access tokens ->
-   Fine-grained -> repository nifty_option_advisor -> Actions: Read and write.
-2. Put it in ``.pinger_token`` next to this file (gitignored) or in the
-   ``GH_PAT`` environment variable. It is only ever sent in the Authorization
-   header and is never printed or logged.
-3. ``python pinger.py --check``         proves the token can see the workflow
-4. ``python pinger.py --install-task``  daily 08:55 task; it then runs itself
-   ...or just leave ``python pinger.py`` running in a terminal for today.
+A. CLOUD CRON (this one - the laptop can be off)
+   A free scheduled-request service makes the POST from its own servers.
+   cron-job.org, Mon-Fri, every job with header ``Authorization: Bearer <PAT>``
+   and ``Accept: application/vnd.github+json``:
+     09:00 IST  body {"ref":"main","inputs":{"cover_session":"true"}}
+     09:20 IST  body {"ref":"main","inputs":{}}   (safety net, cheap)
+     15:35 IST  body {"ref":"main","inputs":{"loop_seconds":"600","poll_interval":"60"}}
+   The PAT still has to exist (fine-grained, repo nifty_option_advisor,
+   Actions: Read and write); it lives in the cron service's header field.
+
+B. THIS SCRIPT ON A MACHINE THAT IS ON
+   1. Put the PAT in ``.pinger_token`` next to this file (gitignored) or in
+      the ``GH_PAT`` environment variable. It is only ever sent in the
+      Authorization header and is never printed or logged.
+   2. ``python pinger.py --check``         proves the token can see the workflow
+   3. ``python pinger.py --install-task``  daily 08:55 task; it then runs itself
+      ...or just leave ``python pinger.py`` running in a terminal for today.
+      A scheduler that fires once at 09:00 can instead call ``--once``.
 
 USEFUL FLAGS
 ------------
+  --once               dispatch one cover run now if the session is still on
+  --short              with --once: send the ~80-minute rationed run instead
   --dry-run            simulate the whole day, print every action, no network
   --now HH:MM          start the simulation at another time (tests late starts)
   --test               dispatch one immediate run with test_mode=true
@@ -260,6 +272,37 @@ def run_day(token, dry_run=False, with_eod=True, now_fn=None, sleep_fn=None,
     return 0
 
 
+def dispatch_once(token, now_fn=None, dry_run=False, short=False):
+    """One-shot cover dispatch for a scheduler that cannot stay resident.
+
+    A cloud cron (or any scheduler that only fires once a day) calls this at
+    09:00; the resident loop above is for machines that are on all session.
+    Returns 0 when a cover run was sent, 1 when it was needed but rejected.
+    """
+    now = (now_fn or _ist_now)()
+    if not is_trading_day(now.date()):
+        _log("%s is not an NSE trading day - nothing to dispatch." % now.date().isoformat())
+        return 0
+    minutes = now.hour * 60 + now.minute
+    cover_end = COVER_WINDOW_END[0] * 60 + COVER_WINDOW_END[1]
+    if minutes > cover_end:
+        _log("%s IST is past the %02d:%02d cover cut-off - not starting a session."
+             % (now.strftime("%H:%M"), COVER_WINDOW_END[0], COVER_WINDOW_END[1]),
+             error=True)
+        return 1
+    if minutes < 9 * 60:
+        _log("%s IST is before the open - dispatch at 09:00 instead."
+             % now.strftime("%H:%M"))
+        return 0
+    # ``short`` is for the private-repo minute allowance: an 80-minute run
+    # instead of the whole session, which is what ~1,850 min/month buys.
+    payload = {"loop_seconds": "4800"} if short else _payload("cover")
+    label = "rationed session run" if short else "market open cover run"
+    ok = _dispatch(payload, token, dry_run=dry_run, label=label,
+                   when=now.strftime("%H:%M"))
+    return 0 if ok else 1
+
+
 def check(token):
     status, body = _http(
         "GET", "/repos/%s/actions/workflows/%s" % (REPO, WORKFLOW), token)
@@ -355,6 +398,10 @@ def main(argv=None):
     parser.add_argument("--date", default="",
                         help="with --dry-run: simulated date, e.g. 2026-11-30")
     parser.add_argument("--no-eod", action="store_true", help="skip the 15:35 dispatch")
+    parser.add_argument("--once", action="store_true",
+                        help="dispatch a single cover run now, then exit")
+    parser.add_argument("--short", action="store_true",
+                        help="with --once: dispatch the rationed ~80-minute run instead")
     parser.add_argument("--test", action="store_true",
                         help="dispatch one immediate test run (test_mode=true)")
     parser.add_argument("--check", action="store_true",
@@ -379,6 +426,8 @@ def main(argv=None):
             hour, minute = parsed.hour, parsed.minute
         start = datetime.combine(day, datetime.min.time()).replace(hour=hour, minute=minute)
         print("(dry run - nothing is sent to GitHub)")
+        if args.once:
+            return dispatch_once("", now_fn=lambda: start, dry_run=True, short=args.short)
         return run_day("", dry_run=True, with_eod=not args.no_eod, start=start)
 
     if not token:
@@ -395,6 +444,9 @@ def main(argv=None):
         ok = _dispatch({"test_mode": "true", "loop_seconds": "300", "poll_interval": "60"},
                        token, label="manual test run")
         return 0 if ok else 1
+
+    if args.once:
+        return dispatch_once(token, short=args.short)
 
     return run_day(token, with_eod=not args.no_eod)
 
