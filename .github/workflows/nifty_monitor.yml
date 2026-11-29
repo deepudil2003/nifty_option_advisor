@@ -168,12 +168,12 @@ jobs:
       # one run did a single poll outside the session, so no signal could fire -
       # and the EOD summary still called it "no signals fired today".
       #
-      # One surviving trigger now polls every 5 minutes for 2.5h, and a run
+      # One surviving trigger now polls every 5 minutes for ~80 min, and a run
       # that lands before 09:00 sleeps until the open instead of exiting. The
       # step also drives Paper180 (run_single_pass) so open paper positions are
       # managed on the same cadence as the signals.
       #
-      # WHY 2.5h AND NOT THE WHOLE SESSION
+      # WHY 1,400 MINUTES AND NOT THE WHOLE SESSION
       # ----------------------------------
       # A 5.5h loop cost ~330 runner-minutes per job, and because the next
       # queued trigger takes over the moment one finishes, coverage was
@@ -181,21 +181,20 @@ jobs:
       # ~9,000 a month against the 2,000 free private-repo allowance. That ends
       # in "startup_failure" after a trading week - green history, no alerts.
       #
-      # So the loop is rationed, not just shortened: 2.5h at a 5-minute cadence,
+      # So the loop is rationed, not just shortened: 80 min at a 5-minute cadence,
       # and oi_monitor_github.py refuses to start a second loop once the day
       # already has RATION_MIN_POLLS polls on record. A run that lands after
       # that only takes one pass (EOD + heartbeat) and exits, so the day cannot
-      # grow back into a full-session bill. Cost: ~150-160 min/trading day,
-      # i.e. ~3,200/month, and 09:00 onward is unmonitored after ~11:00 IST.
-      # To fit a whole month inside 2,000 minutes, set LOOP_SECONDS to '4800'
-      # (~1,850/month, about 75 minutes of session per day).
+      # grow back into a full-session bill. Cost: ~80-90 min/trading day on top
+      # of setup, i.e. ~1,850/month, so the 2,000-minute allowance covers the
+      # whole month. Price: the session is unmonitored after ~10:20 IST.
       - name: Intraday loop (signals + paper engine)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TEST_MODE: ${{ inputs.test_mode && '1' || '0' }}
           ONCE: '0'
-          LOOP_SECONDS: '9000'
+          LOOP_SECONDS: '4800'
           POLL_INTERVAL: '300'
           HEARTBEAT_INTERVAL: '1800'
           RATION_MIN_POLLS: '10'
