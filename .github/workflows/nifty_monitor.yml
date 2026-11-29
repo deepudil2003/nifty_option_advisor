@@ -63,6 +63,11 @@ on:
         required: false
         type: string
         default: '300'
+      cover_session:
+        description: 'Poll until the 15:30 IST close instead of the loop budget'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -79,10 +84,11 @@ concurrency:
 jobs:
   poll:
     runs-on: ubuntu-latest
-    # The intraday step below polls for up to 2.5h in one job. The 6h GitHub
-    # job cap is no longer the binding limit here - the Actions-minute budget
-    # is - so this is sized to the loop plus setup, with room for a slow start.
-    timeout-minutes: 240
+    # A rationed run polls for ~80 min, but a dispatched cover run polls to the
+    # 15:30 close, which is 6.5h of wall clock from the open. GitHub caps a
+    # hosted job at 6h, so SESSION_BUDGET (5h45m) stops the loop before that and
+    # leaves room for the EOD steps and the state commit.
+    timeout-minutes: 360
     steps:
       # data/run_log.jsonl is only written near the end of the job, so a run
       # that sat in the queue for hours was indistinguishable from one that
@@ -277,6 +283,9 @@ jobs:
           # a scheduled run has no inputs, so it falls back to the same values.
           LOOP_SECONDS: ${{ inputs.loop_seconds || '4800' }}
           POLL_INTERVAL: ${{ inputs.poll_interval || '300' }}
+          # A scheduled run has no inputs, so it stays rationed; only a
+          # dispatch can ask for the whole session.
+          COVER_SESSION: ${{ inputs.cover_session && '1' || '0' }}
           HEARTBEAT_INTERVAL: '1800'
           RATION_MIN_POLLS: '10'
         run: python oi_monitor_github.py

@@ -64,6 +64,17 @@ POLL_INTERVAL = int(os.getenv("POLL_INTERVAL", "60"))
 # purpose: a loop that died after a poll or two left the day uncovered, and
 # that day must stay replaceable.
 RATION_MIN_POLLS = int(os.getenv("RATION_MIN_POLLS", "10"))
+
+# Session coverage. LOOP_SECONDS is what the free private-repo allowance can
+# pay for; a *cover* run is the operator explicitly asking for the whole
+# session instead. It polls until 15:30 IST or SESSION_BUDGET seconds,
+# whichever comes first - the budget is 5h45m so the EOD steps and the state
+# commit still fit under GitHub's 6h job cap. COVER_RUNS_MAX caps how many of
+# them one trading day may contain: a pinger that double-fires must not be able
+# to stack two six-hour loops into one day.
+COVER_SESSION = os.getenv("COVER_SESSION", "0").strip() in ("1", "true", "yes", "on")
+SESSION_BUDGET = int(os.getenv("SESSION_BUDGET", str(345 * 60)))
+COVER_RUNS_MAX = int(os.getenv("COVER_RUNS_MAX", "2"))
 # Heartbeat interval (seconds) - how often to send a "still alive" status to
 # Telegram. Default 1800s (30 min): enough to prove the monitor is running
 # without spamming the chat on every short poll.
@@ -607,6 +618,7 @@ def main():
 
     start_time = time.time()
     polls_at_start = int(state.get("polls_today") or 0)
+    cover_claimed = False
     while True:
         if run_pass(scraper, engine, state):
             save_state(state)
@@ -621,14 +633,18 @@ def main():
         # the jobs simply handed the session off to each other. This run has
         # already done its single pass above (enough for the EOD report and the
         # off-hours heartbeat), so it leaves.
-        if polls_at_start >= RATION_MIN_POLLS:
+        # A cover run is exempt from the ration - it exists precisely to buy
+        # the session - and its own cap is claimed below, once the run knows
+        # there is a session to cover.
+        if not COVER_SESSION and polls_at_start >= RATION_MIN_POLLS:
             print("Ration: today already has %d polls - not starting a second "
                   "loop." % polls_at_start)
             break
 
         elapsed = time.time() - start_time
-        if elapsed >= LOOP_SECONDS:
-            print("Loop budget (%ds) exhausted - exiting." % LOOP_SECONDS)
+        budget = SESSION_BUDGET if COVER_SESSION else LOOP_SECONDS
+        if elapsed >= budget:
+            print("Loop budget (%ds) exhausted - exiting." % budget)
             break
 
         if not _in_market_window():
@@ -637,12 +653,29 @@ def main():
             # the whole session gone. Sleep until 09:00 instead, as long as the
             # open still fits in this job's budget.
             wait = _seconds_until_open()
-            if wait is None or elapsed + wait >= LOOP_SECONDS:
+            if wait is None or (not COVER_SESSION and elapsed + wait >= budget):
                 print("Market closed (%s IST) - exiting." % _ist_now().strftime('%H:%M'))
                 break
             print("Pre-open: sleeping %ds until 09:00 IST." % wait)
             time.sleep(min(wait, 300) or 1)
             continue
+
+        # Claim the session slot once per run, and only after the window check
+        # above has proved there is a session to cover - a dispatch that lands
+        # after the close must not spend one of the day's COVER_RUNS_MAX slots.
+        # Writing the count immediately means two overlapping runs cannot both
+        # take the last slot.
+        if COVER_SESSION and not cover_claimed:
+            covers = int(state.get("cover_runs_today") or 0)
+            if covers >= COVER_RUNS_MAX:
+                print("Cover: today already used %d session run(s) - exiting."
+                      % covers)
+                break
+            state["cover_runs_today"] = covers + 1
+            save_state(state)
+            cover_claimed = True
+            print("Cover: session run %d/%d, polling until the close."
+                  % (covers + 1, COVER_RUNS_MAX))
 
         time.sleep(POLL_INTERVAL)
 
