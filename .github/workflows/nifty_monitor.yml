@@ -84,6 +84,12 @@ jobs:
     # is - so this is sized to the loop plus setup, with room for a slow start.
     timeout-minutes: 240
     steps:
+      # data/run_log.jsonl is only written near the end of the job, so a run
+      # that sat in the queue for hours was indistinguishable from one that
+      # started on time and took hours. This stamp is the job's real start.
+      - name: Stamp job start
+        run: echo "RUN_JOB_STARTED_AT=$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_ENV"
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -176,6 +182,59 @@ jobs:
           for r in (blocked + failed)[:5]:
               print("  %s  %s  %s" % (r.get("created_at"), r.get("conclusion"),
                                       (r.get("name") or "")[:40]))
+
+          # The printouts above only exist in the Actions log, which needs a
+          # login to read. Commit the same facts instead: created_at is the
+          # moment the cron fired, run_started_at is the moment a runner picked
+          # it up, and the difference is the delay that decides whether a poll
+          # can land inside the session at all.
+          from datetime import datetime, timezone
+
+          def _stamp(value):
+              try:
+                  return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ")
+              except Exception:
+                  return None
+
+          delays = []
+          recent = []
+          for r in runs:
+              created = _stamp(r.get("created_at"))
+              started = _stamp(r.get("run_started_at"))
+              delay = None
+              if created and started:
+                  delay = int((started - created).total_seconds() // 60)
+                  if r.get("event") == "schedule":
+                      delays.append(delay)
+              recent.append({
+                  "run_id": r.get("id"),
+                  "event": r.get("event"),
+                  "created_at": r.get("created_at"),
+                  "run_started_at": r.get("run_started_at"),
+                  "start_delay_min": delay,
+                  "status": r.get("status"),
+                  "conclusion": r.get("conclusion"),
+              })
+
+          ordered = sorted(delays)
+          report = {
+              "checked_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "checked_by_run": os.environ.get("GITHUB_RUN_ID", ""),
+              "total_runs_listed": len(runs),
+              "by_state": {"%s/%s" % k: v for k, v in tally.items()},
+              "scheduled_start_delay_min": {
+                  "samples": len(ordered),
+                  "min": ordered[0] if ordered else None,
+                  "median": ordered[len(ordered) // 2] if ordered else None,
+                  "max": ordered[-1] if ordered else None,
+              },
+              "last_runs": recent[:15],
+          }
+          os.makedirs("data", exist_ok=True)
+          with open("data/run_health.json", "w") as handle:
+              json.dump(report, handle, indent=2)
+          print("wrote data/run_health.json (scheduled start delay: %s)"
+                % report["scheduled_start_delay_min"])
           PY
 
       # WHY THIS POLLS INSTEAD OF TAKING ONE LOOK
@@ -252,11 +311,20 @@ jobs:
 
           os.makedirs("data", exist_ok=True)
           path = "data/run_log.jsonl"
+          polls = None
+          try:
+              with open("data/monitor_state.json", "r") as handle:
+                  polls = json.load(handle).get("polls_today")
+          except Exception:
+              pass
+
           record = {
               "run_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "job_started_at": os.environ.get("RUN_JOB_STARTED_AT", ""),
               "run_id": os.environ.get("GITHUB_RUN_ID", ""),
               "event": os.environ.get("GITHUB_EVENT_NAME", ""),
               "attempt": os.environ.get("GITHUB_RUN_ATTEMPT", ""),
+              "polls_today": polls,
           }
           existing = []
           if os.path.exists(path):
