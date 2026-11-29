@@ -38,13 +38,31 @@ on:
     # session that is still unreported, so the next morning's first run
     # delivers a summary this sliver missed)
     - cron: '2,22,42 3-10 * * 1-5'
+  # THE RELIABLE TRIGGER. The cron above only *queues* work, and on this repo
+  # the queue hands it to a runner ~7-9h late: data/run_log.jsonl shows the
+  # 03:22/03:42 UTC ticks executing at 12:04:53Z (2026-11-26) and 11:55:13Z
+  # (2026-11-27) - 17:34 and 17:25 IST, after the close - so both days ended
+  # with polls_today = 0 and no signal could ever fire. An external cron job
+  # (cron-job.org or similar) POSTs to the dispatch endpoint at 09:00 and 15:40
+  # IST instead; dispatch runs are picked up promptly. The inputs let that
+  # caller size the loop without editing this file.
   workflow_dispatch:
     inputs:
       test_mode:
         description: 'Send a test heartbeat to Telegram now'
         required: false
         type: boolean
-        default: true
+        default: false
+      loop_seconds:
+        description: 'Polling budget for this run (default 4800 = 80 min)'
+        required: false
+        type: string
+        default: '4800'
+      poll_interval:
+        description: 'Seconds between polls (default 300)'
+        required: false
+        type: string
+        default: '300'
 
 permissions:
   contents: write
@@ -168,7 +186,9 @@ jobs:
       # one run did a single poll outside the session, so no signal could fire -
       # and the EOD summary still called it "no signals fired today".
       #
-      # One surviving trigger now polls every 5 minutes for ~80 min, and a run
+      # With the schedule alone one trigger runs per day, hours late. A run
+      # dispatched by the external pinger lands inside the session, so the loop
+      # below is driven by that: polls every 5 minutes for ~80 min, and a run
       # that lands before 09:00 sleeps until the open instead of exiting. The
       # step also drives Paper180 (run_single_pass) so open paper positions are
       # managed on the same cadence as the signals.
@@ -194,8 +214,10 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TEST_MODE: ${{ inputs.test_mode && '1' || '0' }}
           ONCE: '0'
-          LOOP_SECONDS: '4800'
-          POLL_INTERVAL: '300'
+          # Dispatch caller (external pinger) can override the budget per run;
+          # a scheduled run has no inputs, so it falls back to the same values.
+          LOOP_SECONDS: ${{ inputs.loop_seconds || '4800' }}
+          POLL_INTERVAL: ${{ inputs.poll_interval || '300' }}
           HEARTBEAT_INTERVAL: '1800'
           RATION_MIN_POLLS: '10'
         run: python oi_monitor_github.py
