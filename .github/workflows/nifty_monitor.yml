@@ -21,8 +21,10 @@ name: Nifty Intraday Signals + Paper180
 #  2. THE ACTIONS MINUTE BUDGET. 72 runs/day x ~2 min is ~3,000 min a month
 #     against the 2,000 free private-repo allowance. Once exhausted, runs are
 #     still created but fail instantly at "Set up job" (conclusion
-#     "startup_failure"). The cron below only queues the 03-10 UTC window, so
-#     ~24 runs/day (~1,300 min/month) stay inside the allowance.
+#     "startup_failure"). The repo is PUBLIC since 2026-11-29, and public-repo
+#     minutes are free, so this no longer bounds the cron - full-session cover
+#     runs and six ticks an hour are affordable. The rationing code stays as a
+#     safety net in case the repo is ever made private again.
 #
 # This run also now reports on itself: "Scheduled-run health" prints how the
 # last 40 runs actually ended, which is what distinguishes a queued run, a
@@ -37,7 +39,14 @@ on:
     # the reporter no longer needs a slot here - it sends the newest closed
     # session that is still unreported, so the next morning's first run
     # delivers a summary this sliver missed)
-    - cron: '2,22,42 3-10 * * 1-5'
+    # Six ticks an hour across the whole session, because the repo is PUBLIC
+    # now: public-repo Actions minutes are free, so the old 2,000-minute
+    # allowance that forced the sparse cron and the 80-minute ration is gone.
+    # Every tick is another chance that one of them lands inside the session,
+    # and a tick that lands inside it takes the session cover (see
+    # COVER_SESSION below). 03:02 UTC = 08:32 IST still proves the schedule
+    # fired; 10:52 UTC = 16:22 IST still delivers the end-of-day summary.
+    - cron: '2,12,22,32,42,52 3-10 * * 1-5'
   # THE RELIABLE TRIGGER. The cron above only *queues* work, and on this repo
   # the queue hands it to a runner ~7-9h late: data/run_log.jsonl shows the
   # 03:22/03:42 UTC ticks executing at 12:04:53Z (2026-11-26) and 11:55:13Z
@@ -286,9 +295,13 @@ jobs:
           # a scheduled run has no inputs, so it falls back to the same values.
           LOOP_SECONDS: ${{ inputs.loop_seconds || '4800' }}
           POLL_INTERVAL: ${{ inputs.poll_interval || '300' }}
-          # A scheduled run has no inputs, so it stays rationed; only a
-          # dispatch can ask for the whole session.
-          COVER_SESSION: ${{ inputs.cover_session && '1' || '0' }}
+          # A scheduled run takes the session cover too: on a public repo the
+          # minutes are free, so whichever tick of the day finally lands inside
+          # the session covers it to the close instead of polling 80 minutes
+          # and leaving. A dispatch can still ask for it explicitly.
+          # COVER_RUNS_MAX in oi_monitor_github.py keeps one day from stacking
+          # more than two of those runs, so a duplicated tick costs nothing.
+          COVER_SESSION: ${{ (inputs.cover_session || github.event_name == 'schedule') && '1' || '0' }}
           HEARTBEAT_INTERVAL: '1800'
           RATION_MIN_POLLS: '10'
         run: python oi_monitor_github.py

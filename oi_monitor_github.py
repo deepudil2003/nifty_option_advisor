@@ -653,7 +653,13 @@ def main():
             # the whole session gone. Sleep until 09:00 instead, as long as the
             # open still fits in this job's budget.
             wait = _seconds_until_open()
-            if wait is None or (not COVER_SESSION and elapsed + wait >= budget):
+            # A cover run has to reach the close, so it may only wait out a short
+            # gap before the open: sleeping 30 minutes pre-open and then polling
+            # for 345 more would blow past GitHub's 6h job cap and the run would
+            # be killed before it ever polled. Such a tick exits instead, and
+            # the next scheduled tick (ten minutes later) covers the session.
+            max_wait = 120 if COVER_SESSION else int(budget - elapsed)
+            if wait is None or wait > max_wait:
                 print("Market closed (%s IST) - exiting." % _ist_now().strftime('%H:%M'))
                 break
             print("Pre-open: sleeping %ds until 09:00 IST." % wait)
