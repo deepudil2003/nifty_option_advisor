@@ -14,6 +14,12 @@ The gate is now "the most recent session that has already closed, if the ledger
 does not record it yet". A run at 16:00 IST reports the same day. A run at
 08:32 IST the next morning finds yesterday's summary unsent and sends it then,
 marked as late. No single cron slot has to be lucky for the report to arrive.
+
+The message itself is deliberately HIGH LEVEL - trades, wins/losses, win rate
+and P/L - and nothing else. The old version listed every signal of the session
+and every open position; on 2026-12-01 that made the message longer than
+Telegram's 4096-character limit, so the whole summary was rejected and no
+report arrived at all.
 """
 import os
 import sys
@@ -43,6 +49,87 @@ LOOKBACK_DAYS = 10
 
 def _ist_now():
     return datetime.utcnow() + timedelta(hours=5, minutes=30)
+
+
+def _rs(value):
+    """Rupee amount with an explicit sign: Rs. -15,199.80 / Rs. +403.25."""
+    return "Rs. {:+,.2f}".format(float(value or 0.0))
+
+
+def load_ledger(path=None):
+    """The ledger dict, or {} when it does not exist yet (first ever run)."""
+    path = path or LEDGER_PATH
+    try:
+        with open(path, "r") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def session_stats(ledger, session):
+    """High-level numbers for one session, from the paper ledger.
+
+    A trade counts for ``session`` when it was CLOSED on that date (exit_time),
+    which is what a daily report is about. Trades still open are summarised
+    separately as MTM so the report never silently mixes the two.
+    """
+    positions = ledger.get("positions", []) or []
+    closed = [p for p in positions
+              if str(p.get("exit_time", "")).startswith(str(session))]
+    wins = [p for p in closed if float(p.get("pnl") or 0.0) > 0]
+    losses = [p for p in closed if float(p.get("pnl") or 0.0) < 0]
+    open_positions = [p for p in positions if p.get("status") == "OPEN"]
+
+    realised = sum(float(p.get("pnl") or 0.0) for p in closed)
+    unrealised = sum(float(p.get("pnl") or 0.0) for p in open_positions)
+    trades = len(closed)
+
+    return {
+        "session": str(session),
+        "trades": trades,
+        "wins": len(wins),
+        "losses": len(losses),
+        "win_rate": (100.0 * len(wins) / trades) if trades else 0.0,
+        "realised": realised,
+        "open_positions": len(open_positions),
+        "unrealised": unrealised,
+        "total": realised + unrealised,
+        "all_time_trades": len([p for p in positions
+                                if str(p.get("status", "")).startswith("CLOSED")]),
+        "all_time_net": float(ledger.get("meta", {}).get("net_pnl") or 0.0),
+        "realised_all_time": float(ledger.get("meta", {}).get("net_pnl") or 0.0),
+    }
+
+
+def summary_message(session, ledger=None, note=""):
+    """The high-level EOD message: trades, WINS/LOSS, win rate, P/L.
+
+    Only these numbers go to Telegram - it is what the operator asked to see,
+    and it keeps the message far below the 4096-character limit.
+    """
+    ledger = ledger if ledger is not None else load_ledger()
+    stats = session_stats(ledger, session)
+    lines = ["\U0001f4ca *EOD %s*" % stats["session"], ""]
+    if stats["trades"] == 0:
+        lines.append("Trades: `0`")
+        lines.append("WINS / LOSS: `0 / 0`")
+        lines.append("Win rate: `-`")
+    else:
+        lines.append("Trades: `%d`" % stats["trades"])
+        lines.append("WINS / LOSS: `%d / %d`" % (stats["wins"], stats["losses"]))
+        lines.append("Win rate: `%.1f%%`" % stats["win_rate"])
+    lines.append("Realised P/L: `%s`" % _rs(stats["realised"]))
+    if stats["open_positions"]:
+        lines.append("Open: `%d` (MTM `%s`)" % (stats["open_positions"],
+                                                _rs(stats["unrealised"])))
+    lines.append("*Total P/L: %s*" % _rs(stats["total"]))
+    lines.append("")
+    lines.append("_All time: %d trades, %s_" % (stats["all_time_trades"],
+                                                _rs(stats["all_time_net"])))
+    if note:
+        lines.append("")
+        lines.append(note)
+    return "\n".join(lines)
 
 
 def send_telegram(msg):
@@ -94,47 +181,19 @@ def run_reporter():
         print("No ledger at %s - no EOD report." % LEDGER_PATH)
         return True
 
-    with open(LEDGER_PATH, "r") as f:
-        ledger = json.load(f)
-
+    ledger = load_ledger()
     last_reported = str(ledger.get("last_reported_date") or "")
     if last_reported >= due_str:
         print("EOD report for %s already sent (last_reported_date=%s)." % (due_str, last_reported))
         return True
 
-    total_pnl = ledger["meta"].get("net_pnl", 0.0)
-    total_trades = ledger["meta"].get("total_trades", 0)
-    unrealized = ledger["meta"].get("unrealized_pnl", 0.0)
-
-    open_pos = [p for p in ledger.get("positions", []) if p.get("status") == "OPEN"]
-    closed_today = [p for p in ledger.get("positions", [])
-                    if str(p.get("exit_time", "")).startswith(due_str)]
-
-    # NB: build with .format(), not %: "%+,.2f" is not a valid %-format and
-    # raised ValueError, so this report could never be sent at all.
-    msg = (
-        "\U0001f4ca *PAPER180 DAILY REPORT* ({})\n\n"
-        "Total Trades Taken: `{}`\n"
-        "Active Open Positions: `{}`\n"
-        "Closed Today: `{}`\n"
-        "Realized P&L: `Rs. {:+,.2f}`\n"
-        "Open MTM: `Rs. {:+,.2f}`\n"
-        "Total P&L (Realized + MTM): `Rs. {:+,.2f}`\n"
-    ).format(due_str, total_trades, len(open_pos), len(closed_today),
-             total_pnl, unrealized, total_pnl + unrealized)
-
-    if open_pos:
-        msg += "\n*Open Positions:*\n"
-        for p in open_pos:
-            msg += "- {}: {} @ `{}` (MTM `Rs. {:+,.2f}`)\n".format(
-                p.get("symbol", "NIFTY"), str(p.get("type", "")).replace("_", " "),
-                p.get("entry"), p.get("pnl", 0.0))
-
     # Say so plainly when this is a make-up report: a summary arriving the next
     # morning must not read like a fresh same-day one.
+    note = ""
     if due != now.date():
-        msg += "\n_Sent late: no run landed between 15:35 IST and midnight._\n"
+        note = "_Sent late: no run landed after the close on %s._" % due_str
 
+    msg = summary_message(due_str, ledger=ledger, note=note)
     if not send_telegram(msg):
         # Leave last_reported_date untouched so the next poll retries instead of
         # dropping the day permanently.
