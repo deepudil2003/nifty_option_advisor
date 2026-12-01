@@ -540,49 +540,32 @@ def _maybe_heartbeat(all_data, state, force=False):
 
 
 def _send_eod(all_data, state, now):
-    lines = ["\U0001f4ca *END OF DAY SUMMARY - %s*" % now.date().isoformat(), ""]
-    for symbol, data in all_data.items():
-        if not data:
-            lines.append("- %s: `no data`" % _esc(INDEX_CONFIGS[symbol][1]))
-            continue
-        if data.get("prev_close"):
-            pct = (data["spot"] - data["prev_close"]) / data["prev_close"] * 100.0
-            lines.append("- %s: `%s`  *%+.2f%%*" % (
-                _esc(data['display_name']), data['spot'], pct))
-        else:
-            lines.append("- %s: `%s`" % (_esc(data['display_name']), data['spot']))
-    lines.append("")
+    """Send the day's HIGH-LEVEL performance summary.
 
+    Trades, WINS/LOSS, win rate and P/L - nothing else. The numbers come from
+    the paper ledger (paper180_reporter.summary_message) because that is what
+    actually tracks results; the old version listed every signal of the session
+    instead, and on 2026-12-01 those 70 lines pushed the message past Telegram's
+    4096-character limit so the whole summary was rejected and nothing arrived.
+    """
+    from paper180_reporter import summary_message
+
+    day = now.date().isoformat()
     scans = int(state.get("polls_today") or 0)
-    last_poll = state.get("last_poll_ist") or "never"
-    lines.append("Market-hours scans: `%d` (last: `%s` IST)" % (scans, last_poll))
-    lines.append("")
-
-    sigs = state.get("signals_today", [])
-    if sigs:
-        lines.append("*Signals fired today (%d):*" % len(sigs))
-        for s in sigs:
-            lines.append("- %s - %s at `%s` (%s IST)" % (
-                _esc(s['name']), _esc(_label(s['type'])), s['entry'], s['time']))
-    elif scans == 0:
-        # Nothing was ever evaluated, so "no signals" would be a lie: the
-        # market never got looked at. Say so and fail the run.
-        lines.append("_The monitor never scanned during market hours today_")
-        lines.append("_0 polls - the schedule did not run, so this is not a quiet market._")
+    note = ""
+    if scans == 0:
+        # Nothing was ever evaluated, so these numbers are not evidence the
+        # monitor watched the market. Say so and fail the run.
         record_failure(
-            "EOD %s: 0 in-session scans - no poll ran during market hours"
-            % now.date().isoformat())
-    else:
-        lines.append("_No reversal signals fired in %d in-session scans._" % scans)
-    lines.append("")
-    lines.append("\U0001f310 Cloud monitor ran on GitHub Actions.")
+            "EOD %s: 0 in-session scans - no poll ran during market hours" % day)
+        note = "_0 market-hours scans: the schedule did not run today._"
 
-    sent = send_telegram("\n".join(lines))
+    sent = send_telegram(summary_message(day, note=note))
     # Record delivery only once Telegram accepted it. Marking the day reported
     # after a rejected send is what made a failed summary permanent: every later
     # run saw eod_date already set and stayed silent.
     if sent:
-        state["eod_date"] = now.date().isoformat()
+        state["eod_date"] = day
     print("End-of-day summary sent=%s" % sent)
     return sent
 
