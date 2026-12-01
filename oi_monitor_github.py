@@ -116,36 +116,82 @@ def _safe_print(text):
         print(text.encode("ascii", "replace").decode("ascii"))
 
 
+TELEGRAM_MAX_CHARS = 3800  # headroom under Telegram's hard 4096-char limit
+
+
+def _split_message(text, limit=TELEGRAM_MAX_CHARS):
+    """Split *text* into chunks of at most *limit* characters, on line breaks.
+
+    Telegram rejects a single message longer than 4096 characters outright, so
+    anything that can grow with the trading day (the EOD signal list) has to be
+    sent in parts rather than dropped.
+    """
+    chunks = []
+    current = ""
+    for line in str(text).split("\n"):
+        while len(line) > limit:          # a single line longer than a message
+            if current:
+                chunks.append(current)
+                current = ""
+            chunks.append(line[:limit])
+            line = line[limit:]
+        candidate = line if not current else current + "\n" + line
+        if len(candidate) <= limit:
+            current = candidate
+        else:
+            chunks.append(current)
+            current = line
+    if current or not chunks:
+        chunks.append(current)
+    return chunks
+
+
 def send_telegram(msg):
-    """Send a Markdown message. Returns True when Telegram accepted it."""
+    """Send a Markdown message, split over several Telegram messages when it is
+    longer than the 4096-character limit. Returns True only when every part was
+    accepted.
+
+    Telegram answers HTTP 400 "Bad Request: message is too long" for a single
+    message over 4096 chars and delivers nothing at all. The end-of-day summary
+    lists every signal of the day, so on a busy session (70 signals on
+    2026-12-01) it outgrew the limit and the summary silently never arrived.
+    """
     if not TOKEN or not CHAT_ID:
         print("Telegram not configured (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID missing).")
         _safe_print(msg)
         record_failure("TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID is not set")
         return False
     url = "https://api.telegram.org/bot%s/sendMessage" % TOKEN
-    payload = {"chat_id": CHAT_ID, "text": msg, "parse_mode": "Markdown"}
-    try:
-        r = requests.post(url, data=payload, timeout=15)
-        if r.status_code != 200:
-            # Retry once without Markdown so a formatting quirk never swallows
-            # an alert.
-            print("Telegram HTTP %s: %s - retrying plain" % (r.status_code, r.text[:200]))
+    parts = _split_message(msg)
+    all_ok = True
+    for index, part in enumerate(parts, 1):
+        suffix = "" if len(parts) == 1 else " part %d/%d" % (index, len(parts))
+        try:
             r = requests.post(
                 url,
-                data={"chat_id": CHAT_ID,
-                      "text": msg.replace("`", "").replace("*", "")},
+                data={"chat_id": CHAT_ID, "text": part, "parse_mode": "Markdown"},
                 timeout=15,
             )
-        _safe_print("Telegram sent (%s)." % r.status_code)
-        if r.status_code != 200:
-            record_failure("Telegram rejected the message: HTTP %s %s" % (
-                r.status_code, r.text[:160]))
-        return r.status_code == 200
-    except Exception as e:
-        print("Telegram alert error: %s" % e)
-        record_failure("Telegram unreachable: %s" % e)
-        return False
+            if r.status_code != 200:
+                # Retry once without Markdown so a formatting quirk never
+                # swallows an alert.
+                print("Telegram HTTP %s: %s - retrying plain" % (r.status_code, r.text[:200]))
+                r = requests.post(
+                    url,
+                    data={"chat_id": CHAT_ID,
+                          "text": part.replace("`", "").replace("*", "")},
+                    timeout=15,
+                )
+            _safe_print("Telegram sent (%s)%s." % (r.status_code, suffix))
+            if r.status_code != 200:
+                record_failure("Telegram rejected the message: HTTP %s %s" % (
+                    r.status_code, r.text[:160]))
+                all_ok = False
+        except Exception as e:
+            print("Telegram alert error: %s" % e)
+            record_failure("Telegram unreachable: %s" % e)
+            all_ok = False
+    return all_ok
 
 
 def _esc(s):
@@ -184,7 +230,10 @@ def _eod_due(state, now):
         return state.get("eod_date") != now.date().isoformat()
     if now.weekday() >= 5 or not is_trading_day(now.date()):
         return False
-    if now.hour * 60 + now.minute < 15 * 60 + 35:
+    # 15:30, the close, not 15:35: the run that polled the session to its end is
+    # still alive at 15:31, and waiting for a separate post-close trigger is how
+    # 2026-12-01 ended with no summary at all.
+    if now.hour * 60 + now.minute < 15 * 60 + 30:
         return False
     return state.get("eod_date") != now.date().isoformat()
 
@@ -529,7 +578,11 @@ def _send_eod(all_data, state, now):
     lines.append("\U0001f310 Cloud monitor ran on GitHub Actions.")
 
     sent = send_telegram("\n".join(lines))
-    state["eod_date"] = now.date().isoformat()
+    # Record delivery only once Telegram accepted it. Marking the day reported
+    # after a rejected send is what made a failed summary permanent: every later
+    # run saw eod_date already set and stayed silent.
+    if sent:
+        state["eod_date"] = now.date().isoformat()
     print("End-of-day summary sent=%s" % sent)
     return sent
 
