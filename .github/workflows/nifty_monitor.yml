@@ -380,3 +380,99 @@ jobs:
             git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}"
             git push
           }
+
+  # THE SECOND HALF OF THE SESSION.
+  # ------------------------------------------------------------------------- #
+  # GitHub kills a hosted job at 6h and the session is 6h30m (09:00-15:30 IST),
+  # so the job that opens the session cannot also close it. On 2026-12-01 the
+  # opening run started at 09:01 and its SESSION_BUDGET (5h45m) ran out at
+  # 14:48, so the last ~45 minutes of the session were never scanned - exactly
+  # the "no signal after 14.48" the operator saw.
+  #
+  # This job starts the moment the one above ends (however it ended) and carries
+  # the monitor to the close. Because it is still alive after 15:30 it also
+  # sends the end-of-day summary itself, instead of that depending on a separate
+  # post-close trigger landing - which on 2026-12-01 it did, only to have the
+  # end-of-day message rejected by Telegram as too long.
+  poll_late:
+    needs: poll
+    if: always()
+    runs-on: ubuntu-latest
+    # The loop is capped at SESSION_BUDGET below (90 min); this timeout only
+    # bounds a hang, with room for setup, the paper steps and the commit.
+    timeout-minutes: 120
+    steps:
+      - name: Stamp job start
+        run: echo "RUN_JOB_STARTED_AT=$(date -u '+%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_ENV"
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --quiet --disable-pip-version-check requests yfinance
+
+      - name: Intraday loop (late session)
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TEST_MODE: '0'
+          ONCE: '0'
+          # 90 minutes, not the 5h45m the morning job gets: this job only has to
+          # cover the tail of the session, and a smaller budget means it stops
+          # cleanly instead of being killed by the job timeout.
+          SESSION_BUDGET: '5400'
+          COVER_SESSION: '1'
+          POLL_INTERVAL: '300'
+          HEARTBEAT_INTERVAL: '1800'
+          RATION_MIN_POLLS: '10'
+        run: python oi_monitor_github.py
+
+      - name: Record run
+        if: always()
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from datetime import datetime, timezone
+
+          os.makedirs("data", exist_ok=True)
+          path = "data/run_log.jsonl"
+          record = {
+              "run_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "job_started_at": os.environ.get("RUN_JOB_STARTED_AT", ""),
+              "run_id": os.environ.get("GITHUB_RUN_ID", ""),
+              "event": "late-session",
+              "attempt": os.environ.get("GITHUB_RUN_ATTEMPT", ""),
+          }
+          existing = []
+          if os.path.exists(path):
+              with open(path, "r") as handle:
+                  existing = handle.read().splitlines()
+          existing.append(json.dumps(record))
+          with open(path, "w") as handle:
+              handle.write("\n".join(existing[-500:]) + "\n")
+          print("recorded:", record)
+          PY
+
+      - name: Commit state
+        if: always()
+        run: |
+          git config user.name "trading-bot"
+          git config user.email "actions@github.com"
+          git add -A data/
+          if git diff --cached --quiet; then
+            echo "No state changes to commit"
+            exit 0
+          fi
+          git commit -m "Bot state (late session) $(date -u '+%Y-%m-%d %H:%M UTC')"
+          git push || {
+            echo "Push rejected - rebasing onto remote and retrying"
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}"
+            git push
+          }
