@@ -375,10 +375,21 @@ jobs:
           # Two polls can overlap when the scheduler releases a backlog. Rebase
           # onto whatever landed first and retry instead of failing the job on
           # a non-fast-forward push.
+          # data/run_log.jsonl is append-only and both jobs append a line to
+          # it, so a rebase conflict there destroys nothing real. Register a
+          # union merge first: without it the retry below died on exactly
+          # that file and failed the late job after its work was finished.
+          git config merge.unionlog.name "append-only jsonl union merge"
+          git config merge.unionlog.driver "git merge-file --union %A %O %B || true"
+          echo "data/run_log.jsonl merge=unionlog" >> .git/info/attributes
           git push || {
             echo "Push rejected - rebasing onto remote and retrying"
-            git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}"
-            git push
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}" || {
+              echo "Rebase failed - dropping this job's state copy, keeping remote"
+              git rebase --abort || true
+              git fetch origin "${GITHUB_REF_NAME:-main}"
+              git reset --hard FETCH_HEAD
+            }
           }
 
   # THE SECOND HALF OF THE SESSION.
@@ -471,8 +482,22 @@ jobs:
             exit 0
           fi
           git commit -m "Bot state (late session) $(date -u '+%Y-%m-%d %H:%M UTC')"
+          # This job checks out the run's fixed SHA, so it starts one commit
+          # behind the state push the poll job has just made - the first push
+          # is rejected every single time, by design of needs: + head_sha.
+          # data/run_log.jsonl is append-only and both jobs append a line to
+          # it, so a rebase conflict there destroys nothing real. Register a
+          # union merge first: without it the retry below died on exactly
+          # that file and failed the late job after its work was finished.
+          git config merge.unionlog.name "append-only jsonl union merge"
+          git config merge.unionlog.driver "git merge-file --union %A %O %B || true"
+          echo "data/run_log.jsonl merge=unionlog" >> .git/info/attributes
           git push || {
             echo "Push rejected - rebasing onto remote and retrying"
-            git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}"
-            git push
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME:-main}" || {
+              echo "Rebase failed - dropping this job's state copy, keeping remote"
+              git rebase --abort || true
+              git fetch origin "${GITHUB_REF_NAME:-main}"
+              git reset --hard FETCH_HEAD
+            }
           }
