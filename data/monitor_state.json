@@ -509,5 +509,6 @@
   "polls_today": 70,
   "eod_date": "2026-12-01",
   "last_poll_ist": "14:48:21",
-  "cover_runs_today": 1
+  "cover_runs_today": 1,
+  "offhours_ping_date": "2026-12-01"
 }
