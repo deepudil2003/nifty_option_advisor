@@ -1,6 +1,6 @@
 {
-  "checked_at": "2026-12-03T03:31:12Z",
-  "checked_by_run": "47028230648",
+  "checked_at": "2026-12-03T10:05:50Z",
+  "checked_by_run": "47082546627",
   "total_runs_listed": 40,
   "by_state": {
     "in_progress/None": 1,
@@ -8,20 +8,29 @@
     "completed/failure": 6
   },
   "scheduled_start_delay_min": {
-    "samples": 24,
+    "samples": 23,
     "min": 0,
     "median": 0,
     "max": 0
   },
   "last_runs": [
     {
+      "run_id": 47082546627,
+      "event": "workflow_dispatch",
+      "created_at": "2026-12-03T10:05:25Z",
+      "run_started_at": "2026-12-03T10:05:25Z",
+      "start_delay_min": 0,
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
       "run_id": 47028230648,
       "event": "workflow_dispatch",
       "created_at": "2026-12-03T03:30:52Z",
       "run_started_at": "2026-12-03T03:30:52Z",
       "start_delay_min": 0,
-      "status": "in_progress",
-      "conclusion": null
+      "status": "completed",
+      "conclusion": "success"
     },
     {
       "run_id": 47016080114,
@@ -139,15 +148,6 @@
       "start_delay_min": 0,
       "status": "completed",
       "conclusion": "success"
-    },
-    {
-      "run_id": 45994304213,
-      "event": "schedule",
-      "created_at": "2026-11-27T11:54:45Z",
-      "run_started_at": "2026-11-27T11:54:45Z",
-      "start_delay_min": 0,
-      "status": "completed",
-      "conclusion": "failure"
     }
   ]
 }
