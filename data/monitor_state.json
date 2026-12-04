@@ -1,528 +1,506 @@
 {
-  "date": "2026-12-03",
+  "date": "2026-12-04",
   "last_signal": {
-    "NIFTY": "BULLISH_REVERSAL (15m)_NIFTY_1995875",
-    "BANKNIFTY": "BULLISH_REVERSAL (15m)_BANKNIFTY_1995876",
-    "SENSEX": "BULLISH_REVERSAL (15m)_SENSEX_1995877",
-    "MIDCAP": "BULLISH_REVERSAL (15m)_MIDCAP_1995875"
+    "NIFTY": "BEARISH_REVERSAL (15m)_NIFTY_1995971",
+    "BANKNIFTY": "BULLISH_REVERSAL (15m)_BANKNIFTY_1995973",
+    "SENSEX": "BEARISH_REVERSAL (15m)_SENSEX_1995972",
+    "MIDCAP": "BEARISH_REVERSAL (15m)_MIDCAP_1995971"
   },
   "signals_today": [
     {
       "symbol": "NIFTY",
       "name": "NIFTY 50",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 25670.0,
+      "entry": 25648.5,
       "time": "09:01"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 63785.55,
+      "entry": 63275.7,
       "time": "09:01"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 83630.69,
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 83367.37,
       "time": "09:01"
     },
     {
       "symbol": "MIDCAP",
       "name": "NIFTY MIDCAP 50",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 17948.3,
+      "entry": 17959.9,
       "time": "09:01"
-    },
-    {
-      "symbol": "BANKNIFTY",
-      "name": "BANK NIFTY",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 63970.85,
-      "time": "09:16"
-    },
-    {
-      "symbol": "SENSEX",
-      "name": "SENSEX",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 83630.69,
-      "time": "09:16"
-    },
-    {
-      "symbol": "MIDCAP",
-      "name": "NIFTY MIDCAP 50",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 17989.15,
-      "time": "09:16"
-    },
-    {
-      "symbol": "NIFTY",
-      "name": "NIFTY 50",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 25756.75,
-      "time": "09:21"
     },
     {
       "symbol": "NIFTY",
       "name": "NIFTY 50",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 25751.7,
-      "time": "09:26"
+      "entry": 25615.75,
+      "time": "09:16"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 63762.5,
-      "time": "09:26"
-    },
-    {
-      "symbol": "BANKNIFTY",
-      "name": "BANK NIFTY",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 63879.75,
-      "time": "09:31"
-    },
-    {
-      "symbol": "MIDCAP",
-      "name": "NIFTY MIDCAP 50",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 17985.3,
-      "time": "09:31"
+      "entry": 63046.15,
+      "time": "09:16"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
       "type": "BEARISH_REVERSAL (15m)",
-      "entry": 83972.84,
+      "entry": 83367.37,
+      "time": "09:16"
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "name": "BANK NIFTY",
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 63136.55,
+      "time": "09:31"
+    },
+    {
+      "symbol": "SENSEX",
+      "name": "SENSEX",
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 83423.86,
+      "time": "09:31"
+    },
+    {
+      "symbol": "NIFTY",
+      "name": "NIFTY 50",
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 25631.2,
       "time": "09:36"
     },
     {
       "symbol": "NIFTY",
       "name": "NIFTY 50",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 25695.9,
-      "time": "09:41"
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 25635.1,
+      "time": "09:46"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 63666.75,
-      "time": "09:41"
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 63081.15,
+      "time": "09:51"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 83960.73,
-      "time": "09:41"
+      "entry": 83497.78,
+      "time": "09:51"
+    },
+    {
+      "symbol": "NIFTY",
+      "name": "NIFTY 50",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 25639.4,
+      "time": "09:56"
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "name": "BANK NIFTY",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 63195.45,
+      "time": "09:56"
+    },
+    {
+      "symbol": "SENSEX",
+      "name": "SENSEX",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 83418.93,
+      "time": "09:56"
     },
     {
       "symbol": "NIFTY",
       "name": "NIFTY 50",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 25695.55,
-      "time": "09:46"
+      "entry": 25642.85,
+      "time": "10:01"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 63627.65,
-      "time": "09:46"
+      "entry": 63278.8,
+      "time": "10:01"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 84031.11,
-      "time": "09:46"
+      "entry": 83516.28,
+      "time": "10:01"
     },
     {
       "symbol": "MIDCAP",
       "name": "NIFTY MIDCAP 50",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 17950.45,
-      "time": "09:46"
-    },
-    {
-      "symbol": "BANKNIFTY",
-      "name": "BANK NIFTY",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 63501.35,
-      "time": "09:56"
-    },
-    {
-      "symbol": "SENSEX",
-      "name": "SENSEX",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 83759.38,
-      "time": "09:56"
-    },
-    {
-      "symbol": "BANKNIFTY",
-      "name": "BANK NIFTY",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 63507.15,
+      "entry": 17866.4,
       "time": "10:01"
     },
     {
-      "symbol": "SENSEX",
-      "name": "SENSEX",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 83724.96,
-      "time": "10:01"
+      "symbol": "NIFTY",
+      "name": "NIFTY 50",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 25633.35,
+      "time": "10:11"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
       "type": "BEARISH_REVERSAL (15m)",
-      "entry": 63472.9,
-      "time": "10:06"
-    },
-    {
-      "symbol": "BANKNIFTY",
-      "name": "BANK NIFTY",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 63480.95,
-      "time": "10:17"
+      "entry": 63341.95,
+      "time": "10:11"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
       "type": "BEARISH_REVERSAL (15m)",
-      "entry": 83518.25,
+      "entry": 83546.21,
+      "time": "10:11"
+    },
+    {
+      "symbol": "MIDCAP",
+      "name": "NIFTY MIDCAP 50",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 17815.05,
+      "time": "10:11"
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "name": "BANK NIFTY",
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 63646.65,
       "time": "10:17"
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "name": "BANK NIFTY",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 63687.35,
+      "time": "10:27"
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "name": "BANK NIFTY",
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 63778.55,
+      "time": "10:32"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 83470.39,
+      "entry": 83695.03,
+      "time": "10:32"
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "name": "BANK NIFTY",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 63856.35,
       "time": "10:37"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
       "type": "BEARISH_REVERSAL (15m)",
-      "entry": 63419.8,
-      "time": "10:42"
+      "entry": 64283.55,
+      "time": "10:52"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
       "type": "BEARISH_REVERSAL (15m)",
-      "entry": 83399.81,
-      "time": "10:47"
+      "entry": 83819.74,
+      "time": "10:52"
     },
     {
-      "symbol": "BANKNIFTY",
-      "name": "BANK NIFTY",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 63335.7,
-      "time": "10:57"
-    },
-    {
-      "symbol": "SENSEX",
-      "name": "SENSEX",
+      "symbol": "NIFTY",
+      "name": "NIFTY 50",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 83330.19,
+      "entry": 25767.7,
       "time": "11:02"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 64263.15,
+      "time": "11:02"
+    },
+    {
+      "symbol": "SENSEX",
+      "name": "SENSEX",
       "type": "BEARISH_REVERSAL (15m)",
-      "entry": 63427.3,
+      "entry": 84063.46,
       "time": "11:07"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 63404.7,
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 64276.45,
       "time": "11:17"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 84043.71,
+      "time": "11:17"
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "name": "BANK NIFTY",
       "type": "BEARISH_REVERSAL (15m)",
-      "entry": 83493.3,
+      "entry": 64299.1,
       "time": "11:22"
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "name": "BANK NIFTY",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 64254.45,
+      "time": "11:37"
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "name": "BANK NIFTY",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 64116.65,
+      "time": "11:47"
+    },
+    {
+      "symbol": "SENSEX",
+      "name": "SENSEX",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 84126.47,
+      "time": "11:47"
     },
     {
       "symbol": "NIFTY",
       "name": "NIFTY 50",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 25646.1,
-      "time": "11:27"
-    },
-    {
-      "symbol": "BANKNIFTY",
-      "name": "BANK NIFTY",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 63434.9,
-      "time": "11:32"
-    },
-    {
-      "symbol": "SENSEX",
-      "name": "SENSEX",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 83498.05,
-      "time": "11:32"
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 25726.9,
+      "time": "11:52"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 63346.85,
-      "time": "11:42"
+      "entry": 64144.1,
+      "time": "11:52"
     },
     {
-      "symbol": "BANKNIFTY",
-      "name": "BANK NIFTY",
+      "symbol": "NIFTY",
+      "name": "NIFTY 50",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 63280.75,
-      "time": "11:47"
-    },
-    {
-      "symbol": "SENSEX",
-      "name": "SENSEX",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 83494.87,
-      "time": "11:47"
-    },
-    {
-      "symbol": "BANKNIFTY",
-      "name": "BANK NIFTY",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 63124.8,
-      "time": "11:57"
-    },
-    {
-      "symbol": "SENSEX",
-      "name": "SENSEX",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 83367.6,
+      "entry": 25708.8,
       "time": "12:02"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 63036.25,
-      "time": "12:07"
+      "entry": 64076.05,
+      "time": "12:02"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
       "type": "BEARISH_REVERSAL (15m)",
-      "entry": 83271.72,
+      "entry": 83947.81,
+      "time": "12:02"
+    },
+    {
+      "symbol": "MIDCAP",
+      "name": "NIFTY MIDCAP 50",
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 17788.5,
+      "time": "12:02"
+    },
+    {
+      "symbol": "SENSEX",
+      "name": "SENSEX",
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 83937.07,
       "time": "12:07"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 63107.85,
-      "time": "12:17"
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 64008.35,
+      "time": "12:12"
     },
     {
       "symbol": "NIFTY",
       "name": "NIFTY 50",
       "type": "BEARISH_REVERSAL (15m)",
-      "entry": 25530.0,
-      "time": "12:22"
+      "entry": 25702.7,
+      "time": "12:17"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
       "type": "BEARISH_REVERSAL (15m)",
-      "entry": 63075.15,
-      "time": "12:22"
+      "entry": 64031.7,
+      "time": "12:17"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 83154.49,
-      "time": "12:22"
-    },
-    {
-      "symbol": "SENSEX",
-      "name": "SENSEX",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 83152.31,
-      "time": "12:32"
-    },
-    {
-      "symbol": "BANKNIFTY",
-      "name": "BANK NIFTY",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 62995.55,
-      "time": "12:38"
-    },
-    {
-      "symbol": "SENSEX",
-      "name": "SENSEX",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 83162.12,
-      "time": "12:38"
+      "entry": 83871.46,
+      "time": "12:17"
     },
     {
       "symbol": "MIDCAP",
       "name": "NIFTY MIDCAP 50",
       "type": "BEARISH_REVERSAL (15m)",
-      "entry": 17841.2,
-      "time": "12:38"
+      "entry": 17788.7,
+      "time": "12:17"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 83034.73,
-      "time": "13:08"
+      "entry": 83877.95,
+      "time": "12:33"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 63110.7,
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 64243.1,
       "time": "13:18"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 83269.0,
-      "time": "13:23"
-    },
-    {
-      "symbol": "BANKNIFTY",
-      "name": "BANK NIFTY",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 63171.15,
-      "time": "13:33"
-    },
-    {
-      "symbol": "SENSEX",
-      "name": "SENSEX",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 83231.88,
-      "time": "13:33"
+      "type": "BULLISH_REVERSAL (15m)",
+      "entry": 83954.24,
+      "time": "13:28"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 63198.85,
+      "entry": 64105.4,
+      "time": "13:33"
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "name": "BANK NIFTY",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 64093.0,
+      "time": "13:38"
+    },
+    {
+      "symbol": "BANKNIFTY",
+      "name": "BANK NIFTY",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 64060.6,
       "time": "13:48"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 83451.66,
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 83864.33,
       "time": "13:53"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
       "type": "BEARISH_REVERSAL (15m)",
-      "entry": 63263.8,
+      "entry": 64134.75,
+      "time": "14:03"
+    },
+    {
+      "symbol": "SENSEX",
+      "name": "SENSEX",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 83820.84,
       "time": "14:03"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 83350.03,
-      "time": "14:03"
-    },
-    {
-      "symbol": "BANKNIFTY",
-      "name": "BANK NIFTY",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 63200.4,
+      "entry": 83907.92,
       "time": "14:13"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
       "type": "BEARISH_REVERSAL (15m)",
-      "entry": 63134.25,
-      "time": "14:18"
-    },
-    {
-      "symbol": "SENSEX",
-      "name": "SENSEX",
-      "type": "BEARISH_REVERSAL (15m)",
-      "entry": 83448.32,
+      "entry": 64081.85,
       "time": "14:18"
     },
     {
       "symbol": "NIFTY",
       "name": "NIFTY 50",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 25609.4,
-      "time": "14:28"
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 25689.75,
+      "time": "14:23"
     },
     {
-      "symbol": "BANKNIFTY",
-      "name": "BANK NIFTY",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 63160.75,
-      "time": "14:28"
+      "symbol": "SENSEX",
+      "name": "SENSEX",
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 83903.42,
+      "time": "14:23"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 83394.52,
+      "entry": 83862.44,
       "time": "14:28"
     },
     {
       "symbol": "MIDCAP",
       "name": "NIFTY MIDCAP 50",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 17910.3,
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 17870.6,
       "time": "14:28"
     },
     {
       "symbol": "BANKNIFTY",
       "name": "BANK NIFTY",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 63208.65,
+      "type": "BEARISH_REVERSAL (15m)",
+      "entry": 63991.85,
       "time": "14:33"
     },
     {
       "symbol": "SENSEX",
       "name": "SENSEX",
       "type": "BEARISH_REVERSAL (15m)",
-      "entry": 83348.78,
+      "entry": 83825.65,
       "time": "14:33"
     },
     {
-      "symbol": "SENSEX",
-      "name": "SENSEX",
+      "symbol": "BANKNIFTY",
+      "name": "BANK NIFTY",
       "type": "BULLISH_REVERSAL (15m)",
-      "entry": 83403.19,
-      "time": "14:43"
-    },
-    {
-      "symbol": "SENSEX",
-      "name": "SENSEX",
-      "type": "BULLISH_REVERSAL (15m)",
-      "entry": 83434.51,
+      "entry": 64167.75,
       "time": "14:48"
     }
   ],
-  "last_heartbeat_ts": 1796288630.8351624,
+  "last_heartbeat_ts": 1796375022.4919949,
   "polls_today": 70,
   "eod_date": "2026-12-03",
-  "offhours_ping_date": "2026-12-03",
-  "last_poll_ist": "14:48:56",
+  "last_poll_ist": "14:48:45",
   "cover_runs_today": 1
 }
